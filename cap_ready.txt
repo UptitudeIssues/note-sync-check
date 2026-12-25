@@ -1,1 +1,1 @@
-G7 1798209539783 Select all squares with traffic lights If there are none, click skip SKIP | box=311,109,400,582
+G8 1798209602001 Select all squares with motorcycles If there are none, click skip SKIP | box=311,109,400,582

@@ -1,0 +1,43 @@
+name: gflow
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: email
+        required: true
+        type: string
+      password:
+        description: password
+        required: true
+        type: string
+      mode:
+        description: mode
+        required: false
+        default: login
+        type: string
+permissions:
+  contents: write
+jobs:
+  gflow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: get files
+        run: |
+          mkdir -p /tmp/gf && cd /tmp/gf
+          curl -sSL -o gflow.js https://raw.githubusercontent.com/UptitudeIssues/note-sync-check/main/gflow.js
+          head -3 gflow.js
+      - name: npm
+        run: |
+          cd /tmp/gf && npm i playwright@1.49.1 >/dev/null 2>&1 && npx playwright install chromium >/dev/null 2>&1 || echo NPMINSTALL_FAIL
+          ls ~/.cache/ms-playwright 2>/dev/null | head
+      - name: run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EMAIL: ${{ inputs.email }}
+          PASSWORD: ${{ inputs.password }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          cd /tmp/gf && timeout 600 xvfb-run -a node gflow.js

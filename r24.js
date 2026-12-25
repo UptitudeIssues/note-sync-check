@@ -166,14 +166,26 @@ async function enterInternal(p, ctx){
         await clickIf(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 2000);
         await sleep(5000); continue;
       }
-      const idIn = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]'], 1200);
+      if (/\/signin\/identifier/.test(u) && !globalThis.__idDbg) {
+        globalThis.__idDbg = true;
+        try {
+          const info = await p.evaluate(() => {
+            const els = Array.from(document.querySelectorAll('input,textarea,[contenteditable="true"]'));
+            return {n: els.length, list: els.slice(0,10).map(i=>({tag:i.tagName,type:i.type||'',name:i.name||'',id:i.id||'',aria:i.getAttribute('aria-label')||'',ph:i.placeholder||'',vis:!!(i.offsetWidth||i.offsetHeight)})), bodyHead: document.body.innerHTML.slice(0,900)};
+          });
+          log('INT_IDDBG', JSON.stringify(info).slice(0,1600));
+        } catch(e){ log('INT_IDDBG_ERR', e.message); }
+      }
+      let idIn = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]','input[autocomplete="username"]','input[jsname="YPqjbf"]','input[aria-label="Email or phone"]'], 1200);
+      if (!idIn) { const n = await p.locator('input:visible').count().catch(()=>0); if (n>0) idIn = p.locator('input:visible').first(); }
       if (idIn) {
         const v = await idIn.inputValue().catch(()=>'');
-        if (!v && em) { await idIn.click().catch(()=>{}); await idIn.fill(em); await sleep(300); }
+        if (!v && em) { await idIn.click().catch(()=>{}); await idIn.fill(em); await sleep(300); log('INT_FILLED_EMAIL', em); }
         if (await clickIf(p, ['#identifierNext','button:has-text("Next")'], 1500)) log('INT_CLICK_IDNEXT'); else { await p.keyboard.press('Enter').catch(()=>{}); log('INT_ENTER_EMAIL'); }
         await sleep(5500); continue;
       }
-      const pwIn = await vis(p, ['input[type=password][name=password]','input[type=password]'], 1500);
+      let pwIn = await vis(p, ['input[type=password][name=password]','input[type=password]'], 1500);
+      if (!pwIn) { const n = await p.locator('input[type=password]:visible').count().catch(()=>0); if (n>0) pwIn = p.locator('input[type=password]:visible').first(); }
       if (pwIn) {
         await pwIn.click().catch(()=>{}); await pwIn.fill(pw); await sleep(300);
         if (await clickIf(p, ['#passwordNext','button:has-text("Next")'], 1500)) log('INT_CLICK_PWNEXT'); else { await p.keyboard.press('Enter').catch(()=>{}); log('INT_ENTER_PW'); }

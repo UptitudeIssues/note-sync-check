@@ -177,7 +177,7 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
             log('V2_URL', p2.url().slice(0,160), 'TEXT', (await p2.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,500));
             await p2.screenshot({path:'/tmp/shots/v2_1.png'}).catch(()=>{});
             for (let s=0; s<6; s++) {
-              const btn = await vis(p2, ['button:has-text("Yes")','button:has-text("Continue")','button:has-text("Confirm")','button:has-text("Verify")','button:has-text("It’s me")','button:has-text("It's me")','button:has-text("Allow")','button:has-text("Next")','button:has-text("Approve")','button:has-text("Done")','div[role="button"]:has-text("Continue")','div[role="button"]:has-text("Yes")','div[role="button"]:has-text("Next")','a:has-text("Continue")'], 1500);
+              const btn = await vis(p2, ['button:has-text("Yes")','button:has-text("Continue")','button:has-text("Confirm")','button:has-text("Verify")','button:has-text("It’s me")',"button:has-text(\"It's me\")",'button:has-text("Allow")','button:has-text("Next")','button:has-text("Approve")','button:has-text("Done")','div[role="button"]:has-text("Continue")','div[role="button"]:has-text("Yes")','div[role="button"]:has-text("Next")','a:has-text("Continue")'], 1500);
               if (!btn) break;
               const bt = await btn.innerText().catch(()=>''); 
               await btn.click().catch(()=>{}); await sleep(3000);

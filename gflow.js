@@ -110,6 +110,168 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
   const p = await ctx.newPage();
   const api = ctx.request;
   let stateStr = '';
+  if (MODE === 'signup2') {
+    const FIRST2 = process.env.FIRST || 'Dana', LAST2 = process.env.LAST || 'Whitfield';
+    const PW2 = PASSWORD || 'MeadowLane7264';
+    async function mkMailbox(){
+      try {
+        const dr = await fetch('https://api.mail.tm/domains', {headers:{Accept:'application/json'}});
+        const d = await dr.json();
+        const doms = (d['hydra:member']||d.members||[]).map(x=>x.domain).filter(Boolean);
+        if (doms.length) {
+          const user = 'u' + Math.random().toString(36).slice(2,10);
+          const pass = 'Mx' + Math.random().toString(36).slice(2,10) + '!9';
+          const addr = user + '@' + doms[0];
+          const cr = await fetch('https://api.mail.tm/accounts', {method:'POST', headers:{'Content-Type':'application/json',Accept:'application/json'}, body: JSON.stringify({address: addr, password: pass})});
+          if (cr.ok) {
+            const tr = await fetch('https://api.mail.tm/token', {method:'POST', headers:{'Content-Type':'application/json',Accept:'application/json'}, body: JSON.stringify({address: addr, password: pass})});
+            const tj = await tr.json();
+            if (tj.token) return {provider:'mailtm', addr, token: tj.token};
+          }
+        }
+      } catch(e){ log('S2_MB_MAILTM_ERR', e.message); }
+      try {
+        const dl = await (await fetch('https://www.1secmail.com/api/v1/?action=getDomainList')).json();
+        if (Array.isArray(dl) && dl.length) {
+          const dom = dl.find(x=>/^[a-z0-9-]+\.(com|net|org)$/i.test(x)) || dl[0];
+          const login = 'm' + Math.random().toString(36).slice(2,10);
+          return {provider:'1secmail', addr: login+'@'+dom, login, domain: dom};
+        }
+      } catch(e){ log('S2_MB_1SEC_ERR', e.message); }
+      try {
+        const g = await (await fetch('https://api.guerrillamail.com/ajax.php?f=get_email_address&lang=en&ip=127.0.0.1&agent=Chrome')).json();
+        if (g && g.email_addr) return {provider:'guerrilla', addr: g.email_addr, sid: g.sid_token};
+      } catch(e){ log('S2_MB_GUER_ERR', e.message); }
+      return null;
+    }
+    async function listMails(mb){
+      if (mb.provider==='mailtm'){ const r = await fetch('https://api.mail.tm/messages?page=1', {headers:{Authorization:'Bearer '+mb.token, Accept:'application/json'}}); const j = await r.json(); return ((j['hydra:member'])||[]).map(m=>({id:m.id, from:((m.from&&m.from.address)||''), subject:m.subject||'', intro:m.intro||''})); }
+      if (mb.provider==='1secmail'){ const r = await fetch('https://www.1secmail.com/api/v1/?action=getMessages&login='+mb.login+'&domain='+mb.domain); const j = await r.json(); return (Array.isArray(j)?j:[]).map(m=>({id:m.id, from:m.from||'', subject:m.subject||'', intro:m.subject||''})); }
+      const r = await fetch('https://api.guerrillamail.com/ajax.php?f=get_email_list&lang=en&sid_token='+mb.sid+'&offset=0'); const j = await r.json(); return (j.list||[]).map(m=>({id:m.mail_id, from:m.mail_from||'', subject:m.mail_subject||'', intro:m.mail_excerpt||''}));
+    }
+    async function readMail(mb, id){
+      if (mb.provider==='mailtm'){ const r = await fetch('https://api.mail.tm/messages/'+id, {headers:{Authorization:'Bearer '+mb.token, Accept:'application/json'}}); const j = await r.json(); return (j.text||'') + '\n' + (Array.isArray(j.html)?j.html.join(' '):(j.html||'')); }
+      if (mb.provider==='1secmail'){ const r = await fetch('https://www.1secmail.com/api/v1/?action=readMessage&login='+mb.login+'&domain='+mb.domain+'&id='+id); const j = await r.json(); return (j.textBody||'') + '\n' + (j.body||''); }
+      const r = await fetch('https://api.guerrillamail.com/ajax.php?f=fetch_email&lang=en&sid_token='+mb.sid+'&email_id='+id); const j = await r.json(); return (j.mail_body||'');
+    }
+    async function waitCode(mb, maxS){
+      let seen = {};
+      for (let i=0; i<Math.floor(maxS/4); i++){
+        await sleep(4000);
+        let list=[]; try{ list = await listMails(mb); }catch(e){ log('S2_MAIL_LIST_ERR', e.message); continue; }
+        for (const m of list){
+          if (seen[m.id]) continue; seen[m.id]=1;
+          let body=''; try{ body = await readMail(mb, m.id); }catch(e){}
+          const txt = (m.subject+' '+body).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ');
+          let code = (txt.match(/G-(\d{6})/)||[])[1];
+          if (!code) { const mm = txt.match(/verification code[^0-9]{0,40}(\d{6})/i) || txt.match(/\b(\d{6})\b/); if (mm) code = mm[1]; }
+          log('S2_MAIL_ITEM', m.id, m.from.slice(0,50), m.subject.slice(0,60), 'code='+(code||''));
+          if (code) return code;
+        }
+        if (i%5===0) log('S2_MAIL_WAIT', i*4, 'n='+list.length);
+      }
+      return null;
+    }
+    const mb = await mkMailbox();
+    if (!mb) { log('S2_FATAL', 'no mailbox'); await b.close(); return; }
+    log('S2_MAILBOX', mb.provider, mb.addr);
+    async function tryRecap(tag){
+      for (let k=0;k<3;k++){
+        const bf0 = await getBf(p); const af0 = await getAf(p);
+        if (!bf0 && !af0) return false;
+        log('S2_RECAPTCHA', tag, k);
+        const ok = await solveRecaptcha(p);
+        log('S2_RECAPTCHA_DONE', tag, ok);
+        const nx2 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
+        if (nx2) { await nx2.click().catch(()=>{}); log('S2_RECAPTCHA_NEXT'); }
+        await sleep(4000);
+        if (ok) return true;
+      }
+      return true;
+    }
+    await p.goto('https://accounts.google.com/signup/v2/createaccount?flowName=GlifWebSignIn&flowEntry=SignUp', {waitUntil:'domcontentloaded', timeout:60000});
+    await sleep(4500);
+    let fn = await vis(p, ['input[name="firstName"]','input[aria-label="First name"]']);
+    if (fn) { await fn.click(); await fn.fill(FIRST2); let ln = await vis(p, ['input[name="lastName"]']); if (ln) await ln.fill(LAST2);
+      let nx = await vis(p, ['#accountDetailsNext','button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500); }
+    log('STEP2_URL_S2', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,160).replace(/\n+/g,' | '));
+    await tryRecap('after-name');
+    const mc = await vis(p, ['div[role="combobox"]:has-text("Month")'], 1500);
+    if (mc) { await mc.click(); await sleep(1200); await p.locator('[role="option"]:has-text("March")').first().click().catch(async()=>{ await p.locator('[role="option"]').first().click(); }); await sleep(800);
+      const day = await vis(p, ['input#day']); if (day) await day.fill('14'); const yr = await vis(p, ['input#year']); if (yr) await yr.fill('1991');
+      const g = await vis(p, ['div[role="combobox"]:has-text("Gender")'], 1200); if (g) { await g.click(); await sleep(1000); const o = await vis(p, ['[role="option"]:has-text("Rather not say")','[role="option"]']); if (o) await o.click(); await sleep(600); }
+      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500); }
+    log('STEP3_URL_S2', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,260).replace(/\n+/g,' | '));
+    await tryRecap('after-bday');
+    let used = false;
+    for (let a=0;a<3 && !used;a++) {
+      const link = await vis(p, ['a:has-text("Use my existing email")','button:has-text("Use my existing email")','[role="button"]:has-text("Use my existing email")','span:has-text("Use my existing email")','text=Use my existing email address instead'], 2500);
+      if (link) { await link.click().catch(()=>{}); used = true; }
+      else {
+        const cy = await vis(p, ['a:has-text("Create your own Gmail address")','button:has-text("Create your own Gmail address")'], 1500);
+        if (cy) { await cy.click().catch(()=>{}); await sleep(1500); }
+        else await sleep(1500);
+      }
+    }
+    await sleep(3500);
+    log('STEP3B_URL_S2', p.url().slice(0,110), 'USED', used, (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
+    let e2 = await vis(p, ['input[type="email"]','input[name="email"]','input[aria-label*="Email" i]','input[type="text"]'], 3000);
+    if (e2) { await e2.click(); await e2.fill(mb.addr); await sleep(300); let nx = await vis(p, ['button:has-text("Next")','#next']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500); }
+    log('STEP4_URL_S2', p.url().slice(0,110), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
+    await tryRecap('after-email');
+    {
+      const pws = p.locator('input[type="password"]:visible'); const npw = await pws.count();
+      for (let i=0;i<npw;i++) { await pws.nth(i).click().catch(()=>{}); await pws.nth(i).fill(PW2).catch(()=>{}); await sleep(200); }
+      log('STEP5_PW_S2', 'count='+npw, p.url().slice(0,100));
+      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(6000);
+    }
+    log('STEP6_URL_S2', p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).slice(0,400).replace(/\n+/g,' | '));
+    await tryRecap('after-pw');
+    for (let c=0;c<8;c++) {
+      const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+      if (/Enter (the )?code|Verify your email|We sent|verification code|Check your email/i.test(t + ' ' + p.url())) {
+        log('STEP7_CODE_PAGE_S2', c, p.url().slice(0,110), 'inputs='+(await p.locator('input:visible').count()), t.slice(0,220));
+        const code = await waitCode(mb, 240);
+        log('STEP7_GOT_CODE_S2', code);
+        if (code) {
+          const ins = p.locator('input:visible'); const n = await ins.count();
+          if (n >= 1) {
+            const first = ins.nth(0);
+            await first.click().catch(()=>{});
+            await first.fill(code).catch(async()=>{});
+            await sleep(300);
+            const v0 = await first.inputValue().catch(()=>'');
+            if (v0.length < code.length && n >= 2) { for (let j=0;j<Math.min(code.length, n);j++){ await ins.nth(j).fill(code[j]).catch(()=>{}); } }
+          }
+          await sleep(1500);
+          let nx = await vis(p, ['button:has-text("Next")','button:has-text("Verify")','button:has-text("Confirm")'], 1500);
+          if (nx) await nx.click().catch(()=>{}); else await p.keyboard.press('Enter');
+          await sleep(6000);
+          log('STEP8_AFTER_CODE_S2', c, p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
+        }
+        break;
+      }
+      await sleep(2000);
+    }
+    for (let g=0; g<5; g++) {
+      const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+      if (/Google Terms|Privacy Policy|I agree|Terms of Service/i.test(t)) {
+        log('STEP9_TERMS_S2', g, p.url().slice(0,100), t.slice(0,220));
+        const ag = await vis(p, ['button:has-text("I agree")','button:has-text("Agree")','button:has-text("Accept")','button:has-text("Next")','button:has-text("Confirm")'], 1500);
+        if (ag) { await ag.click().catch(()=>{}); await sleep(5000); continue; }
+      }
+      break;
+    }
+    await tryRecap('end');
+    for (let w=0; w<10; w++) { const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' '); if (/Welcome|myaccount|Google Account|Manage your/i.test(t + ' ' + p.url())) break; await sleep(2000); }
+    log('FINAL_URL_S2', p.url().slice(0,160), 'TITLE', await p.title());
+    log('FINAL_TEXT_S2', (await p.innerText('body').catch(()=>'')).slice(0,600).replace(/\n+/g,' | '));
+    const gcks = (await ctx.cookies()).filter(c=>/google/.test(c.domain)).map(c=>c.name);
+    log('COOKIES_GOOGLE_NAMES_S2', gcks.join(','));
+    try { await p.screenshot({path:'/tmp/shots/signup2_final.png'}); } catch(e){}
+    await b.close(); return;
+  }
+
   if (MODE === 'signup') {
     const FIRST = process.env.FIRST || 'Dana', LAST = process.env.LAST || 'Whitfield';
     await p.goto('https://accounts.google.com/signup/v2/createaccount?flowName=GlifWebSignIn&flowEntry=SignUp', {waitUntil:'domcontentloaded', timeout:60000});

@@ -1,0 +1,32 @@
+name: relay
+on:
+  workflow_dispatch:
+    inputs:
+      req:
+        description: request json
+        required: true
+        type: string
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - name: run
+        env:
+          REQ: ${{ inputs.req }}
+        run: |
+          python3 -c '
+          import json,os,subprocess
+          req=json.loads(os.environ["REQ"])
+          items=req if isinstance(req,list) else [req]
+          for it in items:
+              m=it.get("method","GET"); u=it["url"]
+              cmd=["curl","-sS","-m","40","-X",m,"-D","-","-o","/tmp/body.bin","-w","\n__HTTP__%{http_code}\n",u]
+              for h in it.get("headers",[]): cmd+=["-H",h]
+              if it.get("body") is not None: cmd+=["--data-binary",it["body"]]
+              p=subprocess.run(cmd,capture_output=True,text=True)
+              print("===== %s %s" % (m,u))
+              print(p.stdout[:12000])
+              try: print(open("/tmp/body.bin","rb").read()[:12000].decode("utf-8","replace"))
+              except Exception as e: print("BODYERR",e)
+              if p.stderr: print("STDERR",p.stderr[:1000])
+          '

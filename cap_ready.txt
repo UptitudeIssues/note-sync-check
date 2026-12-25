@@ -1,1 +1,1 @@
-G16 1798208688903 Select all images with a bus Click verify once there are none left. VERIFY | box=311,109,400,582
+G17 1798208734216 Select all images with a bus Click verify once there are none left. Please also check the new images. VERIFY | box=311,94,400,612

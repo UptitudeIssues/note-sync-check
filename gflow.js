@@ -70,9 +70,14 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
           }
         }
       }
-      for (let gr=1; gr<=5; gr++) {
+      for (let gr=1; gr<=8; gr++) {
         await sleep(1500);
-        const bf = p.frames().find(f=>/bframe/i.test(f.url()));
+        let bf = p.frames().find(f=>/bframe/i.test(f.url()));
+        if (bf) { let t0=''; try { t0 = await bf.locator('body').innerText(); } catch(e){}
+          if (/expired/i.test(t0)) {
+            for (const f of p.frames()) { if (/anchor/i.test(f.url())) { const cb = f.locator('#recaptcha-anchor').first(); try { if (await cb.count()) { await cb.click({force:true}); log('RECAPTCHA_RESTART'); await sleep(3500); } } catch(e){} } }
+            bf = p.frames().find(f=>/bframe/i.test(f.url()));
+          } }
         let tileCount = 0;
         if (bf) { try { tileCount = await bf.locator('td.rc-imageselect-tile').count(); } catch(e){} }
         if (!tileCount) break;
@@ -81,7 +86,7 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
         await ghPut('cap_grid.png', shot, 'grid');
         await ghPut('cap_ready.txt', 'G'+gr+' '+Date.now(), 'ready');
         log('GRID_ROUND', gr, 'tiles', tileCount, 'PNGLEN', shot.length);
-        const ans = await waitGrid(gr, 75);
+        const ans = await waitGrid(gr, 40);
         log('GRID_ANS', gr, ans);
         if (!ans) break;
         if (ans.startsWith('reload')) { await bf.locator('#recaptcha-reload-button').click().catch(()=>{}); await sleep(3000); continue; }

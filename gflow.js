@@ -11,6 +11,21 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const log = (...a) => console.log(...a);
 async function ghGet(path){ try{ const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?ref=main&t=${Date.now()}`, {headers:{Authorization:`Bearer ${TOK}`, Accept:'application/vnd.github+json','Cache-Control':'no-cache'}}); if(!r.ok) return null; const j = await r.json(); return Buffer.from(j.content||'', 'base64').toString('utf8').trim(); }catch(e){ return null; } }
 async function waitAnswer(round, tries=75){ for(let i=0;i<tries;i++){ const v = await ghGet('cap_answer.txt'); if(v && v.startsWith(round+':')){ const ans = v.slice(String(round).length+1).trim(); if(ans) return ans; } await sleep(4000); } return null; }
+async function ghPut(path, content, msg){
+  try{
+    let sha=null;
+    const g = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?ref=main&t=${Date.now()}`, {headers:{Authorization:`Bearer ${TOK}`, Accept:'application/vnd.github+json'}});
+    if (g.ok) { const j = await g.json(); sha = j.sha; }
+    const body = {message: msg, content: Buffer.from(content).toString('base64'), branch:'main'};
+    if (sha) body.sha = sha;
+    const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, {method:'PUT', headers:{Authorization:`Bearer ${TOK}`, Accept:'application/vnd.github+json','Content-Type':'application/json'}, body: JSON.stringify(body)});
+    return r.ok;
+  }catch(e){ return false; }
+}
+async function waitGrid(r, tries=75){
+  for(let i=0;i<tries;i++){ const v = await ghGet('cap_answer.txt'); if(v && v.startsWith('G'+r+':')){ const a=v.slice(String(r).length+2).trim(); if(a) return a; } await sleep(4000); }
+  return null;
+}
 async function vis(page, sels, t=2500){ for(const s of sels){ const l=page.locator(s).first(); try{ if(await l.isVisible({timeout:t})) return l; }catch(e){} } return null; }
 
 const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch(e){}
@@ -47,17 +62,36 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
     if (/challenge\/pwd/.test(u) || await vis(p, ['input[type=password]'], 700)) break;
     if (/recaptcha|Confirm you/i.test(u+' '+txt0)) {
       log('RECAPTCHA_PAGE', k, u.slice(0,90));
-      for (const f of p.frames()) {
-        if (/recaptcha|anchor|bframe/i.test(f.url())) {
-          const cb = f.locator('#recaptcha-anchor, div.recaptcha-checkbox, span.recaptcha-checkbox').first();
-          try { if (await cb.count()) { await cb.click({force:true}); log('RECAPTCHA_CLICK', f.url().slice(0,70)); await sleep(1500); } } catch(e){}
+      if (k === 0) {
+        for (const f of p.frames()) {
+          if (/anchor/i.test(f.url())) {
+            const cb = f.locator('#recaptcha-anchor, div.recaptcha-checkbox, span.recaptcha-checkbox').first();
+            try { if (await cb.count()) { await cb.click({force:true}); log('RECAPTCHA_CLICK', f.url().slice(0,70)); await sleep(2500); } } catch(e){}
+          }
         }
       }
-      // also try main-frame checkbox
-      try { await p.screenshot({path:'/tmp/shots/recap_'+k+'_a.png'}); } catch(e){}
-      const cb2 = await vis(p, ['#recaptcha-anchor','div.recaptcha-checkbox','[role="checkbox"]'], 800);
-      if (cb2) { await cb2.click({force:true}).catch(()=>{}); log('RECAPTCHA_CLICK_MAIN'); }
-      await sleep(2500);
+      for (let gr=1; gr<=5; gr++) {
+        await sleep(1500);
+        const bf = p.frames().find(f=>/bframe/i.test(f.url()));
+        let tileCount = 0;
+        if (bf) { try { tileCount = await bf.locator('td.rc-imageselect-tile').count(); } catch(e){} }
+        if (!tileCount) break;
+        let shot = Buffer.from('');
+        try { shot = await p.screenshot({type:'png'}); } catch(e){}
+        await ghPut('cap_grid.png', shot, 'grid');
+        await ghPut('cap_ready.txt', 'G'+gr+' '+Date.now(), 'ready');
+        log('GRID_ROUND', gr, 'tiles', tileCount, 'PNGLEN', shot.length);
+        const ans = await waitGrid(gr, 75);
+        log('GRID_ANS', gr, ans);
+        if (!ans) break;
+        if (ans.startsWith('reload')) { await bf.locator('#recaptcha-reload-button').click().catch(()=>{}); await sleep(3000); continue; }
+        const idxs = ans.replace(/^grid:/,'').split(',').map(x=>parseInt(x.trim(),10)).filter(x=>!isNaN(x));
+        const tiles = bf.locator('td.rc-imageselect-tile');
+        for (const ii of idxs) { try { await tiles.nth(ii).click({force:true}); await sleep(450); } catch(e){} }
+        await sleep(600);
+        try { await bf.locator('#recaptcha-verify-button').click(); } catch(e){}
+        await sleep(4000);
+      }
       try { await p.screenshot({path:'/tmp/shots/recap_'+k+'_b.png'}); } catch(e){}
       const nx2 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
       if (nx2) { await nx2.click().catch(()=>{}); log('RECAPTCHA_NEXT'); }

@@ -1,1 +1,1 @@
-G5 1798201989595 Select all images with cars Click verify once there are none left Please also check the new images. VERIFY
+G6 1798202103261 Select all images with bicycles Click verify once there are none left VERIFY

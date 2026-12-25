@@ -1,5 +1,5 @@
 // GitHub Actions runner Google OAuth flow for every.org staging (authorized test) -- v3
-// interactive reCAPTCHA: runner uploads bframe-clipped screenshot + prompt to repo, worker answers cap_answer.txt
+// interactive reCAPTCHA: runner uploads bframe-clipped screenshot + prompt to repo, worker answers r24_ans.txt
 const { chromium } = require('playwright');
 const fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -11,7 +11,7 @@ const PASSWORD = process.env.PASSWORD || '';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const log = (...a) => console.log(...a);
 async function ghGet(path){ try{ const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?ref=main&t=${Date.now()}`, {headers:{Authorization:`Bearer ${TOK}`, Accept:'application/vnd.github+json','Cache-Control':'no-cache'}}); if(!r.ok) return null; const j = await r.json(); return Buffer.from(j.content||'', 'base64').toString('utf8').trim(); }catch(e){ return null; } }
-async function waitAnswer(round, tries=75){ for(let i=0;i<tries;i++){ const v = await ghGet('cap_answer.txt'); if(v && v.startsWith(round+':')){ const ans = v.slice(String(round).length+1).trim(); if(ans) return ans; } await sleep(4000); } return null; }
+async function waitAnswer(round, tries=75){ for(let i=0;i<tries;i++){ const v = await ghGet('r24_ans.txt'); if(v && v.startsWith(round+':')){ const ans = v.slice(String(round).length+1).trim(); if(ans) return ans; } await sleep(4000); } return null; }
 async function ghPut(path, content, msg){
   try{
     let sha=null;
@@ -24,7 +24,7 @@ async function ghPut(path, content, msg){
   }catch(e){ return false; }
 }
 async function waitGrid(r, tries=50){
-  for(let i=0;i<tries;i++){ const v = await ghGet('cap_answer.txt'); if(v && v.startsWith('G'+r+':')){ const a=v.slice(String(r).length+2).trim(); if(a) return a; } await sleep(2000); }
+  for(let i=0;i<tries;i++){ const v = await ghGet('r24_ans.txt'); if(v && v.startsWith('G'+r+':')){ const a=v.slice(String(r).length+2).trim(); if(a) return a; } await sleep(2000); }
   return null;
 }
 async function vis(page, sels, t=2500){ for(const s of sels){ const l=page.locator(s).first(); try{ if(await l.isVisible({timeout:t})) return l; }catch(e){} } return null; }
@@ -71,10 +71,10 @@ async function solveRecaptcha(p){
       let shot=null, t0=Date.now();
       try { shot = box ? await p.screenshot({type:'png', clip: box, scale:'css'}) : await p.screenshot({type:'png'}); } catch(e){ try{ shot = await p.screenshot({type:'png'}); }catch(e2){ shot = Buffer.from(''); } }
       GR++; const r = GR;
-      await ghPut('cap_grid.png', shot, 'grid '+r);
+      await ghPut('r24_grid.png', shot, 'grid '+r);
       const bt = await bfText(bf);
       const promptShort = (bt + ' | box=' + (box? [Math.round(box.x),Math.round(box.y),Math.round(box.width),Math.round(box.height)].join(','):'null')).slice(0,170);
-      await ghPut('cap_ready.txt', 'G'+r+' '+Date.now()+' '+promptShort, 'ready '+r);
+      await ghPut('r24_ready.txt', 'G'+r+' '+Date.now()+' '+promptShort, 'ready '+r);
       log('GRID_ROUND', r, 'tiles', tiles, 'PNGLEN', shot.length, 'PROMPT', promptShort, 'ms', Date.now()-t0);
       const ans = await waitGrid(r, 50);
       log('GRID_ANS', r, ans);

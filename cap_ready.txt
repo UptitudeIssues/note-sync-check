@@ -1,1 +1,1 @@
-G11 1798209803055 Select all images with crosswalks Click verify once there are none left. Please try again. VERIFY | box=311,94,400,612
+G12 1798209852858 Select all images with crosswalks Click verify once there are none left. Please also check the new images. VERIFY | box=311,94,400,612

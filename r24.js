@@ -148,17 +148,18 @@ async function enterInternal(p, ctx){
   await put('int_step0.html', await p.content().catch(()=>''));
   for (let i=0;i<50;i++){
     const u = p.url(); const t = await txtOf(p);
-    log('INT_STEP', i, u.slice(0,150), 'TEXT', t.slice(0,170));
-    if (u.startsWith('https://internal.every.org') && !/\/auth\/(login|callback)/.test(u)) { log('INT_LANDED', u.slice(0,140)); break; }
+    let host=''; try { host = new URL(u).hostname; } catch(e){}
+    log('INT_STEP', i, host, u.slice(0,130), 'TEXT', t.slice(0,170));
+    if (host === 'internal.every.org' && !/\/auth\/(login|callback)/.test(u)) { log('INT_LANDED', u.slice(0,140)); break; }
     if (/internal\.every\.org\/auth\/callback/.test(u)) log('INT_CALLBACK', t.slice(0,300));
-    if (/everydotorg\.auth0\.com/.test(u)) {
+    if (host === 'everydotorg.auth0.com' || host === 'login.every.org') {
       let c=false;
       if (await clickIf(p, ['a[data-provider="google-oauth2"]','a.auth0-lock-social-button','button:has-text("Sign in with Google")','a:has-text("Sign in with Google")'], 1500)) c=true;
       if (!c) { try { c = await p.evaluate(() => { const a=document.querySelector('a[data-provider="google-oauth2"]')||document.querySelector('.auth0-lock-social-button'); if(a){a.click(); return true;} return false; }); } catch(e){} }
       if (c) { log('INT_CLICK_SOCIAL'); await sleep(5000); continue; }
       await sleep(2500); continue;
     }
-    if (/accounts\.google\.com/.test(u)) {
+    if (host === 'accounts.google.com' || host === 'google.com' || host.endsWith('.google.com')) {
       if (/challenge\/recaptcha/i.test(u)) {
         log('INT_RECAPTCHA_PAGE', u.slice(0,90));
         const ok = await solveRecaptcha(p);
@@ -196,7 +197,7 @@ async function enterInternal(p, ctx){
       if (/2-Step|Verify it.s you|Tap Yes|Google Authenticator|passkey|verify this account/i.test(t)) { log('INT_2FA', t.slice(0,240)); }
       await sleep(2500); continue;
     }
-    if (/internal\.every\.org/.test(u)) {
+    if (host === 'internal.every.org') {
       if (await clickIf(p, ['button:has-text("Sign in")','a:has-text("Sign in")','button:has-text("Continue")','a:has-text("Continue")'], 1200)) { log('INT_CLICK_INT'); await sleep(4000); continue; }
       log('INT_INT_STATE', u.slice(0,160), t.slice(0,250));
       await sleep(3000); continue;

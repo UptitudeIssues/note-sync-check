@@ -15,13 +15,30 @@ jobs:
           REQ: ${{ inputs.req }}
         run: |
           python3 -c '
-          import json,os,subprocess
+          import json,os,subprocess,re
           req=json.loads(os.environ["REQ"])
           items=req if isinstance(req,list) else [req]
+          last=None
           for it in items:
               m=it.get("method","GET"); u=it["url"]
+              hs=list(it.get("headers",[]))
+              if last is not None and it.get("chain",True):
+                  out=[]; fh=False; fc=False
+                  for h in hs:
+                      if h.lower().startswith("x-csrf-token"):
+                          out.append("x-csrf-token: "+last); fh=True
+                      elif h.lower().startswith("cookie:") and "returnFrontendCsrfToken_v2=" in h:
+                          out.append(re.sub(r"returnFrontendCsrfToken_v2=[^;]*","returnFrontendCsrfToken_v2="+last,h)); fc=True
+                      else:
+                          out.append(h)
+                  if not fh: out.append("x-csrf-token: "+last)
+                  if not fc:
+                      idx=[i for i,x in enumerate(out) if x.lower().startswith("cookie:")]
+                      if idx: out[idx[0]]=out[idx[0]]+"; returnFrontendCsrfToken_v2="+last
+                      else: out.append("Cookie: returnFrontendCsrfToken_v2="+last)
+                  hs=out
               cmd=["curl","-sS","-m","40","-X",m,"-D","-","-o","/tmp/body.bin","-w","\n__HTTP__%{http_code}\n",u]
-              for h in it.get("headers",[]): cmd+=["-H",h]
+              for h in hs: cmd+=["-H",h]
               if it.get("body") is not None: cmd+=["--data-binary",it["body"]]
               p=subprocess.run(cmd,capture_output=True,text=True)
               print("===== %s %s" % (m,u))
@@ -29,4 +46,8 @@ jobs:
               try: print(open("/tmp/body.bin","rb").read()[:60000].decode("utf-8","replace"))
               except Exception as e: print("BODYERR",e)
               if p.stderr: print("STDERR",p.stderr[:1000])
+              m2=re.search(r"(?im)^x-csrf-token:\s*(\S+)", p.stdout)
+              if m2:
+                  last=m2.group(1)
+                  print("__CHAIN__ "+last)
           '

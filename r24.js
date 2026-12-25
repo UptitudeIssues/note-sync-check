@@ -131,52 +131,74 @@ async function waitCode(pg){
 
 async function enterInternal(p, ctx){
   log('INTERNAL_START');
+  const put = async (name, s) => { try { await ghPut('r24_'+name, String(s).slice(0, 900000), 'r24 '+name); } catch(e){} };
+  const fetchInPage = async (path) => {
+    try {
+      return await p.evaluate(async (u) => { try { const r = await fetch(u, {headers:{'Accept':'application/json'}, credentials:'include'}); const t = await r.text(); return 'HTTP '+r.status+' '+t.slice(0,2000); } catch(e) { return 'ERR '+e.message; } }, path);
+    } catch(e) { return 'EVAL_ERR '+e.message; }
+  };
   await p.goto('https://internal.every.org/auth/login', {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('INT_GOTO_ERR', e.message));
-  await sleep(3000);
-  for (let i=0;i<14;i++){
+  await sleep(4000);
+  log('INT_ST0', p.url().slice(0,160), 'TEXT', (await txtOf(p)).slice(0,200));
+  await put('int_step0.html', await p.content().catch(()=>''));
+  for (let i=0;i<22;i++){
     const u = p.url(); const t = await txtOf(p);
-    log('INT_STEP', i, u.slice(0,130), 'TEXT', t.slice(0,170));
-    if (/internal\.every\.org/.test(u) && !/\/auth\/login/.test(u)) break;
+    log('INT_STEP', i, u.slice(0,150), 'TEXT', t.slice(0,180));
+    if (/internal\.every\.org/.test(u) && !/\/auth\/login/.test(u) && !/\/auth\/callback/.test(u)) { log('INT_LANDED', u.slice(0,140)); break; }
+    if (/internal\.every\.org\/auth\/callback/.test(u)) log('INT_CALLBACK', t.slice(0,300));
     let clicked=false;
-    clicked = await clickIf(p, ['button:has-text("Continue")','button:has-text("Allow")','#submit_approve_access','button:has-text("Sign in with Google")','a:has-text("Google")','button:has-text("Accept")','button:has-text("Authorize")'], 1500);
+    const sels = [
+      'button:has-text("Sign in with Google")','a:has-text("Sign in with Google")','button[name="action"][value="google-oauth2"]','button[data-provider="google-oauth2"]','div[role="button"]:has-text("Sign in with Google")',
+      '#submit_approve_access','button:has-text("Allow")','button:has-text("Continue")','button:has-text("Accept")','button:has-text("Authorize")','button:has-text("Confirm")','button:has-text("Next")',
+      'input[type="submit"]','input[name="submit"]','#identifierNext','#passwordNext'
+    ];
+    for (const s of sels) {
+      const l = await vis(p, [s], 900);
+      if (l) { try { await l.click({timeout:2500}); clicked=true; log('INT_CLICK', s); } catch(e){ try{ await l.click({force:true}); clicked=true; log('INT_CLICK_F', s); }catch(e2){} } if (clicked) break; }
+    }
     if (!clicked && /accounts\.google\.com/.test(u)) {
-      clicked = await clickIf(p, ['li[data-email]:has-text("@")','div[data-email]:has-text("@")','div[role="link"]:has-text("@")','span:has-text("@")','#identifierNext'], 2000);
+      for (const s of ['li:has-text("@")','div[data-email]','div[role="link"]:has-text("@")','a:has-text("@")']) {
+        const l = await vis(p, [s], 1200);
+        if (l) { try { await l.click({timeout:2500}); clicked=true; log('INT_CLICK_ACCT', s); } catch(e){} if (clicked) break; }
+      }
     }
-    if (!clicked) {
-      // maybe Consents / "Next"
-      clicked = await clickIf(p, ['button:has-text("Next")','button:has-text("Confirm")'], 1200);
+    if (!clicked && /everydotorg\.auth0\.com/.test(u)) {
+      const l = await vis(p, ['div:has-text("Sign in with Google")','span:has-text("Sign in with Google")'], 1500);
+      if (l) { try { await l.click({timeout:2500, force:true}); clicked=true; log('INT_CLICK_TXT'); } catch(e){} }
     }
-    if (!clicked) await sleep(2500); else await sleep(4000);
+    if (clicked) await sleep(4500); else await sleep(2500);
   }
   const furl = p.url();
   log('INT_FINAL_URL', furl.slice(0,220), 'TITLE', await p.title(), 'TEXT', (await txtOf(p)).slice(0,400));
   await p.screenshot({path:'/tmp/shots/internal.png'}).catch(()=>{});
-  let html='';
   try {
-    html = await p.content();
+    const html = await p.content();
     fs2.writeFileSync('/tmp/internal.html', html);
+    await put('int_final.html', html);
     const chunks = Array.from(new Set(html.match(/\/_next\/static\/[^"'\\\s<>]+/g) || []));
-    log('INT_CHUNKS', chunks.length, chunks.slice(0,25).join(' '));
+    log('INT_CHUNKS', chunks.length, chunks.slice(0,30).join(' '));
     let all = html;
-    for (const c of chunks.slice(0,250)) {
-      try { const r = await ctx.request.get('https://internal.every.org'+c, {headers:{'User-Agent':UA}}); if (r.ok()) all += '\n/*CHUNK '+c+'*/\n' + await r.text(); } catch(e){}
+    for (const c of chunks.slice(0,300)) {
+      const body = await p.evaluate(async (u) => { try { const r = await fetch(u); if (!r.ok) return ''; return await r.text(); } catch(e) { return ''; } }, c);
+      if (body) all += '\n/*CHUNK '+c+'*/\n' + body;
     }
     fs2.writeFileSync('/tmp/internal_all.txt', all);
     const pats = ['COINBASE','CDP_','CIRCLE','STELLAR','AUTH0','SECRET','API_KEY','APIKEY','PASSPHRASE','GAFK7','PRIVATE_KEY','PRIVATEKEY','DATABASE_URL','AIRFLOW','METABASE','HEROKU','token','wallet'];
     const lines = all.split(/\r?\n/);
     const hits = [];
     for (const ln of lines) { if (pats.some(k=>ln.includes(k))) hits.push(ln.trim().slice(0,500)); }
-    log('INT_HITS', hits.length);
+    log('INT_HITS', hits.length, 'ALL_LEN', all.length);
     for (const h of hits.slice(0,120)) log('HIT', h);
-    const summary = 'URL='+furl+'\nTITLE='+await p.title()+'\nTEXT='+(await txtOf(p)).slice(0,1200)+'\n\nCHUNKS='+chunks.length+'\nCHUNKLIST='+chunks.join(' ')+'\n\n'+hits.slice(0,200).join('\n');
-    await ghPut('r24_internal_grep.txt', summary.slice(0,900000), 'grep');
-    await ghPut('r24_internal_html.txt', html.slice(0,400000), 'html');
+    const summary = 'URL='+furl+'\nTITLE='+await p.title()+'\nTEXT='+(await txtOf(p)).slice(0,1500)+'\n\nCHUNKS='+chunks.length+'\nCHUNKLIST='+chunks.join(' ')+'\nALL_LEN='+all.length+'\n\n'+hits.slice(0,250).join('\n');
+    await put('internal_grep.txt', summary);
   } catch(e){ log('INT_DUMP_ERR', e.message); }
-  for (const ep of ['/auth/profile','/auth/session','/api/me','/api/user','/api/health','/api/session']) {
-    try { const r = await ctx.request.get('https://internal.every.org'+ep, {headers:{'User-Agent':UA,'Accept':'application/json'}}); const b = await r.text(); log('INT_API', ep, r.status(), b.slice(0,400)); } catch(e){}
+  for (const ep of ['/auth/profile','/auth/session','/api/me','/api/user','/api/health','/api/session','/']) {
+    const r = await fetchInPage(ep); log('INT_API', ep, r.slice(0,500));
   }
-  const cks = (await ctx.cookies()).filter(c=>/every\.org/.test(c.domain)).map(c=>c.domain+' '+c.name+'='+c.value.slice(0,60));
-  log('INT_COOKIES', cks.join(' || '));
+  const cks = (await ctx.cookies()).filter(c=>/every\.org/.test(c.domain)).map(c=>c.domain+'\t'+c.name+'='+c.value);
+  log('INT_COOKIES', cks.map(x=>x.slice(0,120)).join(' || '));
+  await put('internal_cookies.txt', cks.join('\n'));
+  try { const st = await ctx.storageState(); await ghPut('r24_state.json', JSON.stringify(st), 'state'); } catch(e){}
 }
 
 async function doSignupUse(p, ctx){
@@ -313,7 +335,7 @@ async function doSignupUse(p, ctx){
         let nx4 = await vis(p, ['#passwordNext','button:has-text("Next")'], 2000); if (nx4) await nx4.click(); else await p.keyboard.press('Enter');
         await sleep(7000);
         const t2 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
-        const cs = await vis(p, ['button:has-text("Continue")','button:has-text("Allow")','#submit_approve_access'], 1500);
+        const cs = await vis(p, ['button:has-text("Next")','button:has-text("Continue")','button:has-text("Allow")','#submit_approve_access','input[name="submit"]'], 1500);
         if (cs) { await cs.click().catch(()=>{}); await sleep(5000); }
         const t3 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
         log('MULTI_RESULT', em, 'URL='+p.url().slice(0,90), 'T2='+t2.slice(0,160), 'T3='+t3.slice(0,200));

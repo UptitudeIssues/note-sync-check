@@ -144,7 +144,7 @@ async function enterInternal(p, ctx){
   for (let i=0;i<22;i++){
     const u = p.url(); const t = await txtOf(p);
     log('INT_STEP', i, u.slice(0,150), 'TEXT', t.slice(0,180));
-    if (/internal\.every\.org/.test(u) && !/\/auth\/login/.test(u) && !/\/auth\/callback/.test(u)) { log('INT_LANDED', u.slice(0,140)); break; }
+    if (u.startsWith('https://internal.every.org') && !/\/auth\/(login|callback)/.test(u)) { log('INT_LANDED', u.slice(0,140)); break; }
     if (/internal\.every\.org\/auth\/callback/.test(u)) log('INT_CALLBACK', t.slice(0,300));
     let clicked=false;
     const sels = [
@@ -161,10 +161,17 @@ async function enterInternal(p, ctx){
         const l = await vis(p, [s], 1200);
         if (l) { try { await l.click({timeout:2500}); clicked=true; log('INT_CLICK_ACCT', s); } catch(e){} if (clicked) break; }
       }
+      if (!clicked) {
+        try {
+          const em = (process.env.EMAIL||'').split('|')[0].split(';')[0].trim();
+          if (em) { const t2 = p.getByText(em, {exact:false}).first(); if (await t2.isVisible({timeout:1500})) { await t2.click({timeout:2500}).catch(()=>{}); clicked=true; log('INT_CLICK_EMAIL', em); } }
+        } catch(e) {}
+      }
     }
     if (!clicked && /everydotorg\.auth0\.com/.test(u)) {
       const l = await vis(p, ['div:has-text("Sign in with Google")','span:has-text("Sign in with Google")'], 1500);
       if (l) { try { await l.click({timeout:2500, force:true}); clicked=true; log('INT_CLICK_TXT'); } catch(e){} }
+      if (!clicked) { try { clicked = await p.evaluate(() => { const a=document.querySelector('a[data-provider="google-oauth2"]')||document.querySelector('.auth0-lock-social-button'); if(a){a.click(); return true;} return false; }); if (clicked) log('INT_CLICK_JS'); } catch(e){} }
     }
     if (clicked) await sleep(4500); else await sleep(2500);
   }

@@ -1,1 +1,1 @@
-G4 1798209339786 Select all squares with traffic lights If there are none, click skip SKIP | box=311,109,400,582
+G5 1798209420789 Select all images with a fire hydrant Click verify once there are none left. VERIFY | box=311,109,400,582

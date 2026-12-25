@@ -1,1 +1,1 @@
-G5 1798206144685 Select all images with a fire hydrant Click verify once there are none left. Please try again. VERIFY | box=311,94,400,612
+G6 1798206185802 Select all images with a fire hydrant Click verify once there are none left. Please also check the new images. VERIFY | box=311,94,400,612

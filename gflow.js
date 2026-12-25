@@ -173,11 +173,11 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
             const ctx2 = await b.newContext({userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', viewport:{width:390,height:844}, isMobile:true, hasTouch:true, locale:'en-US'});
             const p2 = await ctx2.newPage();
             await p2.goto('https://g.co/verify/' + code, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('V2_GOTO_ERR', e.message));
-            await sleep(4000);
-            log('V2_URL', p2.url().slice(0,140), 'TEXT', (await p2.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,400));
+            for (let w=0; w<16; w++) { await sleep(1500); const tt=(await p2.innerText('body').catch(()=>'')).replace(/\s+/g,' ').trim(); if (tt && !/^Loading$/i.test(tt) && tt.length>12) break; }
+            log('V2_URL', p2.url().slice(0,160), 'TEXT', (await p2.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,500));
             await p2.screenshot({path:'/tmp/shots/v2_1.png'}).catch(()=>{});
-            for (let s=0; s<5; s++) {
-              const btn = await vis(p2, ['button:has-text("Yes")','button:has-text("Continue")','button:has-text("Confirm")','button:has-text("Verify")','button:has-text("It’s me")','button:has-text("Allow")','div[role="button"]:has-text("Continue")','div[role="button"]:has-text("Yes")','a:has-text("Continue")'], 1500);
+            for (let s=0; s<6; s++) {
+              const btn = await vis(p2, ['button:has-text("Yes")','button:has-text("Continue")','button:has-text("Confirm")','button:has-text("Verify")','button:has-text("It’s me")','button:has-text("It's me")','button:has-text("Allow")','button:has-text("Next")','button:has-text("Approve")','button:has-text("Done")','div[role="button"]:has-text("Continue")','div[role="button"]:has-text("Yes")','div[role="button"]:has-text("Next")','a:has-text("Continue")'], 1500);
               if (!btn) break;
               const bt = await btn.innerText().catch(()=>''); 
               await btn.click().catch(()=>{}); await sleep(3000);

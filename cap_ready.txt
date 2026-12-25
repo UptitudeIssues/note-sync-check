@@ -1,1 +1,1 @@
-G7 1798207934752 Select all squares with traffic lights If there are none, click skip SKIP | box=311,109,400,582
+G8 1798208060478 Select all squares with buses If there are none, click skip SKIP | box=311,109,400,582

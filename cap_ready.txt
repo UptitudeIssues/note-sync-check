@@ -1,1 +1,1 @@
-G19 1798208909298 Select all images with cars Click verify once there are none left Please select all matching images. VERIFY | box=311,94,400,612
+G1 1798209148862 Select all images with a fire hydrant Click verify once there are none left. VERIFY | box=311,109,400,582

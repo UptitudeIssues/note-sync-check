@@ -136,16 +136,19 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
       }
     }
     for (let u=0; u<4; u++) {
-      const userIn = await vis(p, ['input[name="username"]'], 2500);
-      if (!userIn) break;
-      const tt = await p.innerText('body').catch(()=>'');
+      const t1 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+      if (!/Username|Create a Gmail address|Enter a Gmail address/i.test(t1)) break;
+      const inp = p.locator('input:visible').first();
+      let cnt=0; try { cnt = await p.locator('input:visible').count(); } catch(e){}
+      if (!cnt) { log('SIGNUP_NO_INPUT', u, t1.slice(0,100)); break; }
       const uname = process.env.UNAME && u===0 ? process.env.UNAME : ('dana.whitfield' + (100 + Math.floor(Math.random()*899)));
-      await userIn.click(); await userIn.fill(uname); await sleep(500);
-      log('SIGNUP_USERNAME_TRY', u, uname, 'prev=', tt.replace(/\s+/g,' ').slice(0,80));
-      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); await sleep(4500);
-      const t2 = await p.innerText('body').catch(()=>'');
-      if (!/Create a Gmail address|Username/i.test(t2) || !(await vis(p, ['input[name="username"]'], 600))) { log('SIGNUP_USERNAME_OK', uname); break; }
-      log('SIGNUP_USERNAME_RETRY', uname, t2.replace(/\s+/g,' ').slice(0,100));
+      try { await inp.click({timeout:3000}); await inp.fill(uname); } catch(e){ log('UNAME_FILL_ERR', e.message); break; }
+      await sleep(500);
+      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter');
+      await sleep(4500);
+      const t2 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+      log('SIGNUP_USERNAME_TRY', u, uname, t2.slice(0,140));
+      if (!/Create a Gmail address for signing in|Enter a Gmail address/i.test(t2)) { log('SIGNUP_USERNAME_OK', uname); break; }
     }
     log('SIGNUP_STEP4_URL', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
     // handle recaptcha if any

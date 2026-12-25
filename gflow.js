@@ -124,6 +124,27 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
   const nonce = 'n' + Math.random().toString(36).slice(2,10);
   const authz = 'https://everydotorg-staging.auth0.com/authorize?client_id=1bT892TGga38o0GFw5EusmGnV9b3kjCq&response_type=code&redirect_uri=' + encodeURIComponent('https://api.staging.every.org/auth/callback') + '&scope=' + encodeURIComponent('openid email profile') + '&connection=google-oauth2&state=' + encodeURIComponent(stateStr) + '&nonce=' + nonce;
   log('AUTHZ', authz.slice(0,160));
+  if (MODE === 'probe') {
+    const emails = EMAIL.split(',').map(x=>x.trim()).filter(Boolean);
+    for (const em of emails) {
+      try {
+        const u2 = authz.replace(/state=[^&]*/, 'state=' + encodeURIComponent('p'+Math.random().toString(36).slice(2,10)));
+        await p.goto(u2, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>{});
+        await sleep(2200);
+        let e2 = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]'], 6000);
+        if (!e2) { log('PROBE_NOINPUT', em, p.url().slice(0,70)); continue; }
+        await e2.click(); await e2.fill(em); await sleep(250);
+        let nx2 = await vis(p, ['#identifierNext','button:has-text("Next")'], 2000); if (nx2) await nx2.click(); else await p.keyboard.press('Enter');
+        await sleep(4500);
+        const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+        if (/Couldn.t find (this|your) account/i.test(t)) log('PROBE_NOACC', em);
+        else if (/Verify it|Enter your password|Welcome|2-Step|recaptcha|challenge\/pwd|challenge\/recaptcha/i.test(t + ' ' + p.url())) log('PROBE_EXISTS', em, p.url().replace(/\?.*/,''));
+        else log('PROBE_OTHER', em, p.url().replace(/\?.*/,''), t.slice(0,120));
+      } catch(err) { log('PROBE_ERR', em, err.message); }
+    }
+    try { await b.close(); } catch(e){}
+    return;
+  }
   await p.goto(authz, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('GOTO_ERR', e.message));
   await sleep(3500);
   log('STEP1_URL', p.url().slice(0,120), 'TITLE', await p.title());

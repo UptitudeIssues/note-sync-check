@@ -1,1 +1,1 @@
-reset
+G1:verify

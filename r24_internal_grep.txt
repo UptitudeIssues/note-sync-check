@@ -1,10 +1,8 @@
-URL=https://everydotorg.auth0.com/login?state=hKFo2SBnZmloZ3A1Zzd5NjBtbWhGSWtodG43aHc0LU92MlpqWqFupWxvZ2luo3RpZNkgWFEzR1VjWmJkbE1sR0w3UnpvYTRBdGc2aUpxYVowOVejY2lk2SBieGFSSmY5aENHcXpVMkRyT2FTY0lJZjZCTUdKVzJGVw&client=bxaRJf9hCGqzU2DrOaScIIf6BMGJW2FW&protocol=oauth2&scope=openid%20profile%20email%20offline_access&redirect_uri=https%3A%2F%2Finternal.every.org%2Fauth%2Fcallback&response_type=code&code_challenge=3k3ybt9OEsWxZM2JYOXPZ8TIXaOcS1v7oov7YgUGdbs&code_challenge_method=S256&nonce=DAAFwIb6WM7IGhX8SX8EMGwvce1UgIvBZiWP6UE327Y
-TITLE=Sign In with Auth0
-TEXT=Every.org internal Sign in with Google
+URL=https://accounts.google.com/v3/signin/identifier?opparams=%253Flibrary_name%253DAuth0&dsh=S1729948937%3A1798219196374092&client_id=863495629485-3toft8nlq633qu13ipcb96t0l8bshi3r.apps.googleusercontent.com&o2v=1&redirect_uri=https%3A%2F%2Feverydotorg.auth0.com%2Flogin%2Fcallback&response_type=code&scope=email+profile&service=lso&state=su4yoRGPdkVn9LuL-zQlZsHOit0tZODh&flowName=GeneralOAuthFlow&continue=https%3A%2F%2Faccounts.google.com%2Fsignin%2Foauth%2Fv3%2Fconsent%3Fauthuser%3Dunknown%26part%3DAJi8hAO6m3xP6VuDswS2svynGZpDfpoFRYucvmy3pfjq4Bh8GiX0ztagaiamNaXazCYiTQiqmT4Xoqa_Dg7XTPg5ZCxB2uS6MJWlE_gF9Y25-4Vdte3nasB-qWmwBF8aPNuO1eQdM2ZYF_FnwSOwgi_kdpayd9e9BMkaWh9ztm1-YkSIrYg3DuTdYQU6-1W9nl1PwPCKyLtVd48bZyDhODjGDtg0h7I5dpuh07WloGnvcEKB32d1qsTnwV4C1Olu4dwTcwiZCLAqElUef1jrcbmbB5hMPmOupUPQMv7vJBBH8uvXhhoX9u5RQ9mnlVjh40D3k1tndH5bAwa4iEXp6C7BXp7W6aWmvk9Ys_b6tgevBLfU_SsOYQpr5WR8_uF-TK8Rq3LLW6t_d8x0IzT-zowLteyt69DUd4lLrGzq1IpN4bwSnbQ4zUURZbhE_VKIN5lhLWCvsy47MOza6SPsgnMzkw1OXMWheHKv5sanybjkTqMmAwfz5Ho%26flowName%3DGeneralOAuthFlow%26as%3DS1729948937%253A1798219196374092%26client_id%3D863495629485-3toft8nlq633qu13ipcb96t0l8bshi3r.apps.googleusercontent.com%26requestPath%3D%252Fsignin%252Foauth%252Fv3%252Fconsent%23&app_domain=https%3A%2F%2Feverydotorg.auth0.com&rart=ANgoxcfZ3r4sbbcKk0iPhTNs4lD76ca2uESMR7d6lc5ZEPkLTRKtu9gRjtL1_PkMj2CPlvquvbIjU_PAOHPsb53HXs6LAQJ7I_vAPbnPDLossKupYFVKjv0
+TITLE=Sign in - Google Accounts
+TEXT=Loading Sign in with Google Sign in to continue to Every.org Email or phone Enter an email or phone number Forgot email? Before using this app, you can review Every.org’s Privacy Policy and Terms of Service. Next Create account English (United States) Help Privacy Terms
 
 CHUNKS=0
 CHUNKLIST=
-ALL_LEN=207587
+ALL_LEN=1761071
 
-(config.callbackOnLocationHash ? 'token' : 'code'),
-__token_issuer: config.authorizationServer.issuer

@@ -124,13 +124,17 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
       const g = await vis(p, ['div[role="combobox"]:has-text("Gender")'], 1200); if (g) { await g.click(); await sleep(1000); const o = await vis(p, ['[role="option"]:has-text("Rather not say")','[role="option"]']); if (o) await o.click(); await sleep(600); }
       let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4000); }
     log('SIGNUP_STEP3_URL', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
-    const radio = p.locator('input[name="usernameRadio"]').first();
-    if (await radio.count()) {
-      try { const val = await p.locator('input[name="usernameRadio"]:checked, input[name="username"]').first().inputValue().catch(()=>''); log('SIGNUP_USERNAME_VAL', val); } catch(e){}
-      const bodyNow = await p.innerText('body').catch(()=>'');
-      log('SIGNUP_SUGGEST_TEXT', bodyNow.replace(/\s+/g,' ').slice(0,300));
-      await radio.check({force:true}).catch(async()=>{ await radio.click({force:true}).catch(()=>{}); }); await sleep(700);
-      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); await sleep(4000);
+    for (let u=0; u<4; u++) {
+      const userIn = await vis(p, ['input[name="username"]'], 2500);
+      if (!userIn) break;
+      const tt = await p.innerText('body').catch(()=>'');
+      const uname = process.env.UNAME && u===0 ? process.env.UNAME : ('dana.whitfield' + (100 + Math.floor(Math.random()*899)));
+      await userIn.click(); await userIn.fill(uname); await sleep(500);
+      log('SIGNUP_USERNAME_TRY', u, uname, 'prev=', tt.replace(/\s+/g,' ').slice(0,80));
+      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); await sleep(4500);
+      const t2 = await p.innerText('body').catch(()=>'');
+      if (!/Create a Gmail address|Username/i.test(t2) || !(await vis(p, ['input[name="username"]'], 600))) { log('SIGNUP_USERNAME_OK', uname); break; }
+      log('SIGNUP_USERNAME_RETRY', uname, t2.replace(/\s+/g,' ').slice(0,100));
     }
     log('SIGNUP_STEP4_URL', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
     // handle recaptcha if any

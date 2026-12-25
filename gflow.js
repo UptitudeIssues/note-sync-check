@@ -236,18 +236,17 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
     if (!mb) { log('S2_FATAL', 'no mailbox'); await b.close(); return; }
     log('S2_MAILBOX', mb.provider, mb.addr);
     async function tryRecap(tag){
-      for (let k=0;k<3;k++){
-        const bf0 = await getBf(p); const af0 = await getAf(p);
-        if (!bf0 && !af0) return false;
-        log('S2_RECAPTCHA', tag, k);
-        const ok = await solveRecaptcha(p);
-        log('S2_RECAPTCHA_DONE', tag, ok);
-        const nx2 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
-        if (nx2) { await nx2.click().catch(()=>{}); log('S2_RECAPTCHA_NEXT'); }
-        await sleep(4000);
-        if (ok) return true;
-      }
-      return true;
+      const t0 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+      const appear = /not a robot|Verify it.s you|unusual traffic/i.test(t0 + ' ' + p.url());
+      const bf1 = await getBf(p); const tiles1 = bf1 ? await tileCount(bf1) : 0;
+      log('S2_RECAP_CHECK', tag, 'appear='+appear, 'tiles='+tiles1, 'txt='+t0.slice(0,80));
+      if (!appear && tiles1 === 0) return false;
+      const ok = await solveRecaptcha(p);
+      log('S2_RECAPTCHA_DONE', tag, ok);
+      const nx2 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
+      if (nx2) { await nx2.click().catch(()=>{}); log('S2_RECAPTCHA_NEXT'); }
+      await sleep(4000);
+      return ok;
     }
     await p.goto('https://accounts.google.com/signup/v2/createaccount?flowName=GlifWebSignIn&flowEntry=SignUp', {waitUntil:'domcontentloaded', timeout:60000});
     await sleep(4500);

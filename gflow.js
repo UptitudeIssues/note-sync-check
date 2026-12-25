@@ -40,6 +40,28 @@ async function vis(page, sels, t=2500){ for(const s of sels){ const l=page.locat
   let e = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]']);
   if (e) { await e.click(); await e.fill(EMAIL); await sleep(400); let nx = await vis(p, ['#identifierNext','button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500); }
   log('STEP2_URL', p.url().slice(0,100), 'TEXT', (await p.innerText('body').catch(()=>'')).slice(0,200).replace(/\n+/g,' | '));
+  // recaptcha "Verify it's you / Confirm you're not a robot" loop
+  for (let k=0;k<6;k++) {
+    const u = p.url(); const txt0 = await p.innerText('body').catch(()=>'');
+    if (/challenge\/pwd/.test(u) || await vis(p, ['input[type=password]'], 700)) break;
+    if (/recaptcha|Confirm you/i.test(u+' '+txt0)) {
+      log('RECAPTCHA_PAGE', k, u.slice(0,90));
+      for (const f of p.frames()) {
+        if (/recaptcha|anchor|bframe/i.test(f.url())) {
+          const cb = f.locator('#recaptcha-anchor, div.recaptcha-checkbox, span.recaptcha-checkbox').first();
+          try { if (await cb.count()) { await cb.click({force:true}); log('RECAPTCHA_CLICK', f.url().slice(0,70)); await sleep(1500); } } catch(e){}
+        }
+      }
+      // also try main-frame checkbox
+      const cb2 = await vis(p, ['#recaptcha-anchor','div.recaptcha-checkbox','[role="checkbox"]'], 800);
+      if (cb2) { await cb2.click({force:true}).catch(()=>{}); log('RECAPTCHA_CLICK_MAIN'); }
+      await sleep(2500);
+      const nx2 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
+      if (nx2) { await nx2.click().catch(()=>{}); log('RECAPTCHA_NEXT'); }
+      await sleep(4000);
+    } else break;
+  }
+  log('STEP2B_URL', p.url().slice(0,100), 'TEXT', (await p.innerText('body').catch(()=>'')).slice(0,200).replace(/\n+/g,' | '));
   // captcha loop
   for (let r=1; r<=4; r++) {
     const cap = await vis(p, ['img#captchaimg','img[alt*="CAPTCHA"]'], 1500);

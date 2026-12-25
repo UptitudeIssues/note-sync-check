@@ -188,7 +188,7 @@ async function enterInternal(p, ctx){
           }
         }
       }
-      const isConsent = /Before using this app|review Every\.org|want to access your Google Account|\/consent/i.test(t + ' ' + u);
+      const isConsent = (globalThis.__pwSent || /want to access your Google Account/i.test(t)) && !/Wrong password/i.test(t) && !/Email or phone/i.test(t);
       if (isConsent) {
         let cc=false;
         for (const s of ['#submit_approve_access','button:has-text("Continue")','button:has-text("Allow")','button:has-text("Next")','input[name="submit"]','input[type="submit"]']) {
@@ -203,6 +203,7 @@ async function enterInternal(p, ctx){
         if (wrong) { globalThis.__wpw = (globalThis.__wpw||0) + 1; log('INT_WRONG_PW_BEFORE', globalThis.__wpw); if (globalThis.__wpw >= 3) { log('INT_WRONG_PW_STOP'); break; } }
         await pwIn.click().catch(()=>{}); await pwIn.fill(pw); await sleep(300);
         if (await clickIf(p, ['#passwordNext','button:has-text("Next")'], 1500)) log('INT_CLICK_PWNEXT'); else { await p.keyboard.press('Enter').catch(()=>{}); log('INT_ENTER_PW'); }
+        globalThis.__pwSent = true;
         await sleep(7000); continue;
       }
       if (/\/signin\/identifier/.test(u) && !globalThis.__idDbg) {

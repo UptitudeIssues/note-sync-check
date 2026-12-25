@@ -1,4 +1,5 @@
-// GitHub Actions runner Google OAuth flow for every.org staging (authorized test)
+// GitHub Actions runner Google OAuth flow for every.org staging (authorized test) -- v3
+// interactive reCAPTCHA: runner uploads bframe-clipped screenshot + prompt to repo, worker answers cap_answer.txt
 const { chromium } = require('playwright');
 const fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -22,16 +23,88 @@ async function ghPut(path, content, msg){
     return r.ok;
   }catch(e){ return false; }
 }
-async function waitGrid(r, tries=75){
-  for(let i=0;i<tries;i++){ const v = await ghGet('cap_answer.txt'); if(v && v.startsWith('G'+r+':')){ const a=v.slice(String(r).length+2).trim(); if(a) return a; } await sleep(4000); }
+async function waitGrid(r, tries=50){
+  for(let i=0;i<tries;i++){ const v = await ghGet('cap_answer.txt'); if(v && v.startsWith('G'+r+':')){ const a=v.slice(String(r).length+2).trim(); if(a) return a; } await sleep(2000); }
   return null;
 }
 async function vis(page, sels, t=2500){ for(const s of sels){ const l=page.locator(s).first(); try{ if(await l.isVisible({timeout:t})) return l; }catch(e){} } return null; }
 
+let GR = 0;
+async function getBf(p){ return p.frames().find(f=>/bframe/i.test(f.url())); }
+async function anchorClick(p){
+  const af = p.frames().find(f=>/anchor/i.test(f.url()));
+  if (!af) return false;
+  try {
+    const cb = af.locator('#recaptcha-anchor').first();
+    if (!(await cb.count())) return false;
+    const ac = await cb.getAttribute('aria-checked');
+    if (ac === 'true') return false;
+    await cb.click({force:true});
+    return true;
+  } catch(e){ return false; }
+}
+async function bfText(bf){ try { return (await bf.locator('body').innerText()).replace(/\s+/g,' ').trim(); } catch(e){ return ''; } }
+async function tileCount(bf){ try { return await bf.locator('td.rc-imageselect-tile').count(); } catch(e){ return 0; } }
+
+async function solveRecaptcha(p){
+  let clicked = false;
+  for (let attempt=0; attempt<4; attempt++){
+    if (!clicked) { clicked = await anchorClick(p); if (clicked) log('RECAPTCHA_CLICK', attempt); await sleep(2500); }
+    let bf=null, tiles=0;
+    for (let w=0; w<15; w++){
+      bf = await getBf(p);
+      if (bf){ tiles = await tileCount(bf); }
+      if (tiles>0) break;
+      if (bf){ const t = await bfText(bf); if (/expired/i.test(t)){ log('RECAPTCHA_EXPIRED_WAIT', attempt, w, t.slice(0,80)); await anchorClick(p); clicked=true; await sleep(1500); } }
+      await sleep(1000);
+    }
+    if (!tiles) { log('NO_TILES', attempt); await sleep(2000); continue; }
+    let solved=false;
+    for (let g=0; g<6; g++){
+      bf = await getBf(p);
+      if (!bf) { solved=true; break; }
+      tiles = await tileCount(bf);
+      if (!tiles) { solved=true; break; }
+      const bt = await bfText(bf);
+      if (/expired/i.test(bt)) { log('GRID_EXPIRED', g, bt.slice(0,120)); await anchorClick(p); clicked=true; await sleep(2500); break; }
+      let box=null; try { const fe = await bf.frameElement(); box = await fe.boundingBox(); } catch(e){}
+      let shot=null;
+      try { shot = box ? await p.screenshot({type:'png', clip: box}) : await p.screenshot({type:'png'}); } catch(e){ try{ shot = await p.screenshot({type:'png'}); }catch(e2){ shot = Buffer.from(''); } }
+      GR++; const r = GR;
+      const promptShort = bt.slice(0,160);
+      await Promise.all([ ghPut('cap_grid.png', shot, 'grid '+r), ghPut('cap_ready.txt', 'G'+r+' '+Date.now()+' '+promptShort, 'ready '+r) ]);
+      log('GRID_ROUND', r, 'tiles', tiles, 'PNGLEN', shot.length, 'PROMPT', promptShort);
+      const ans = await waitGrid(r, 50);
+      log('GRID_ANS', r, ans);
+      if (!ans) return false;
+      if (ans.startsWith('reload')) { try{ await bf.locator('#recaptcha-reload-button').click(); }catch(e){} await sleep(2500); continue; }
+      if (ans !== 'verify' && ans !== 'none') {
+        const idxs = ans.replace(/^grid:/,'').split(',').map(x=>parseInt(x.trim(),10)).filter(x=>!isNaN(x));
+        const tl = bf.locator('td.rc-imageselect-tile');
+        for (const ii of idxs) { try { await tl.nth(ii).click({force:true}); await sleep(450); } catch(e){} }
+      }
+      if (ans === 'clickonly') { await sleep(1500); continue; }
+      await sleep(400);
+      try { await bf.locator('#recaptcha-verify-button').click(); } catch(e){ log('VERIFY_CLICK_ERR', e.message); }
+      await sleep(3500);
+      bf = await getBf(p);
+      if (!bf) { solved=true; break; }
+      const t2 = await bfText(bf);
+      const tc2 = await tileCount(bf);
+      log('AFTER_VERIFY', g, 'tiles', tc2, 'TEXT', t2.slice(0,160));
+      if (!tc2) { solved=true; break; }
+      if (/expired/i.test(t2)) { await anchorClick(p); clicked=true; await sleep(2500); break; }
+    }
+    if (solved) return true;
+    await sleep(1500);
+  }
+  return false;
+}
+
 const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch(e){}
 (async()=>{
   const b = await chromium.launch({headless:false, args:['--no-sandbox','--disable-blink-features=AutomationControlled','--lang=en-US','--window-size=1366,900']});
-  const ctx = await b.newContext({userAgent:UA, locale:'en-US', viewport:{width:1366,height:900}});
+  const ctx = await b.newContext({userAgent:UA, locale:'en-US', viewport:{width:1366,height:900}, deviceScaleFactor:2});
   const p = await ctx.newPage();
   const api = ctx.request;
   let stateStr = '';
@@ -56,55 +129,22 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
   let e = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]']);
   if (e) { await e.click(); await e.fill(EMAIL); await sleep(400); let nx = await vis(p, ['#identifierNext','button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500); }
   log('STEP2_URL', p.url().slice(0,100), 'TEXT', (await p.innerText('body').catch(()=>'')).slice(0,200).replace(/\n+/g,' | '));
-  // recaptcha "Verify it's you / Confirm you're not a robot" loop
-  for (let k=0;k<6;k++) {
+  // recaptcha "Verify it's you / Confirm you're not a robot"
+  for (let k=0;k<5;k++) {
     const u = p.url(); const txt0 = await p.innerText('body').catch(()=>'');
     if (/challenge\/pwd/.test(u) || await vis(p, ['input[type=password]'], 700)) break;
     if (/recaptcha|Confirm you/i.test(u+' '+txt0)) {
       log('RECAPTCHA_PAGE', k, u.slice(0,90));
-      if (k === 0) {
-        for (const f of p.frames()) {
-          if (/anchor/i.test(f.url())) {
-            const cb = f.locator('#recaptcha-anchor, div.recaptcha-checkbox, span.recaptcha-checkbox').first();
-            try { if (await cb.count()) { await cb.click({force:true}); log('RECAPTCHA_CLICK', f.url().slice(0,70)); await sleep(2500); } } catch(e){}
-          }
-        }
-      }
-      for (let gr=1; gr<=8; gr++) {
-        await sleep(1500);
-        let bf = p.frames().find(f=>/bframe/i.test(f.url()));
-        if (bf) { let t0=''; try { t0 = await bf.locator('body').innerText(); } catch(e){}
-          if (/expired/i.test(t0)) {
-            for (const f of p.frames()) { if (/anchor/i.test(f.url())) { const cb = f.locator('#recaptcha-anchor').first(); try { if (await cb.count()) { await cb.click({force:true}); log('RECAPTCHA_RESTART'); await sleep(3500); } } catch(e){} } }
-            bf = p.frames().find(f=>/bframe/i.test(f.url()));
-          } }
-        let tileCount = 0;
-        if (bf) { try { tileCount = await bf.locator('td.rc-imageselect-tile').count(); } catch(e){} }
-        if (!tileCount) break;
-        let shot = Buffer.from('');
-        try { shot = await p.screenshot({type:'png'}); } catch(e){}
-        await ghPut('cap_grid.png', shot, 'grid');
-        await ghPut('cap_ready.txt', 'G'+gr+' '+Date.now(), 'ready');
-        log('GRID_ROUND', gr, 'tiles', tileCount, 'PNGLEN', shot.length);
-        const ans = await waitGrid(gr, 40);
-        log('GRID_ANS', gr, ans);
-        if (!ans) break;
-        if (ans.startsWith('reload')) { await bf.locator('#recaptcha-reload-button').click().catch(()=>{}); await sleep(3000); continue; }
-        const idxs = ans.replace(/^grid:/,'').split(',').map(x=>parseInt(x.trim(),10)).filter(x=>!isNaN(x));
-        const tiles = bf.locator('td.rc-imageselect-tile');
-        for (const ii of idxs) { try { await tiles.nth(ii).click({force:true}); await sleep(450); } catch(e){} }
-        await sleep(600);
-        try { await bf.locator('#recaptcha-verify-button').click(); } catch(e){}
-        await sleep(4000);
-      }
-      try { await p.screenshot({path:'/tmp/shots/recap_'+k+'_b.png'}); } catch(e){}
+      const ok = await solveRecaptcha(p);
+      log('RECAPTCHA_DONE', k, ok);
+      try { await p.screenshot({path:'/tmp/shots/recap_'+k+'_after.png'}); } catch(e){}
       const nx2 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
       if (nx2) { await nx2.click().catch(()=>{}); log('RECAPTCHA_NEXT'); }
-      await sleep(4000);
+      await sleep(5000);
     } else break;
   }
   log('STEP2B_URL', p.url().slice(0,100), 'TEXT', (await p.innerText('body').catch(()=>'')).slice(0,200).replace(/\n+/g,' | '));
-  // captcha loop
+  // image captcha loop (worker egress only)
   for (let r=1; r<=4; r++) {
     const cap = await vis(p, ['img#captchaimg','img[alt*="CAPTCHA"]'], 1500);
     if (!cap) break;

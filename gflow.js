@@ -218,20 +218,22 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
       const r = await fetch('https://api.guerrillamail.com/ajax.php?f=fetch_email&lang=en&sid_token='+mb.sid+'&email_id='+id); const j = await r.json(); return (j.mail_body||'');
     }
     async function waitCode(mb, maxS){
-      let seen = {};
-      for (let i=0; i<Math.floor(maxS/4); i++){
-        await sleep(4000);
+      const seen = {};
+      for (let i=0; i<Math.floor(maxS/3); i++){
+        await sleep(3000);
         let list=[]; try{ list = await listMails(mb); }catch(e){ log('S2_MAIL_LIST_ERR', e.message); continue; }
         for (const m of list){
           if (seen[m.id]) continue; seen[m.id]=1;
           let body=''; try{ body = await readMail(mb, m.id); }catch(e){}
-          const txt = (m.subject+' '+body).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ');
-          let code = (txt.match(/G-(\d{6})/)||[])[1];
-          if (!code) { const mm = txt.match(/verification code[^0-9]{0,40}(\d{6})/i) || txt.match(/\b(\d{6})\b/); if (mm) code = mm[1]; }
-          log('S2_MAIL_ITEM', m.id, m.from.slice(0,50), m.subject.slice(0,60), 'code='+(code||''));
+          let txt = (m.subject+' '+body).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&#\d+;/g,' ').replace(/&amp;/g,'&');
+          txt = txt.replace(/(\d{3})[ \-‐-―](\d{3})/g,'$1$2');
+          const flat = txt.replace(/\s+/g,' ').trim();
+          let code = '';
+          for (const rx of [/G[\s\-‐-―]?(\d{4,8})/, /(?:code|c.digo|verification|verify)[^0-9]{0,80}(\d{4,8})/i, /\b(\d{6})\b/, /\b(\d{4})\b/]) { const mm = flat.match(rx); if (mm) { code = mm[1]; break; } }
+          log('S2_MAIL_ITEM', m.id, m.from.slice(0,60), m.subject.slice(0,70), 'code='+(code||''), 'BODY='+flat.slice(0,320));
           if (code) return code;
         }
-        if (i%5===0) log('S2_MAIL_WAIT', i*4, 'n='+list.length);
+        if (i%8===0) log('S2_MAIL_WAIT', i*3, 'n='+list.length);
       }
       return null;
     }
@@ -314,7 +316,9 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
           await sleep(1200);
           let nx = await vis(p, ['button:has-text("Next")','button:has-text("Verify")','button:has-text("Confirm")']); if (nx) await nx.click().catch(()=>{}); else await p.keyboard.press('Enter');
           await sleep(6000);
-          log('STEP8_AFTER_CODE_S2', step, p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
+          const a8 = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+          log('STEP8_AFTER_CODE_S2', step, p.url().slice(0,120), a8.slice(0,300));
+          if (/incorrect|invalid|wrong|try again|didn.t match|expired/i.test(a8) && /verifyemail|Enter code/i.test(p.url()+' '+a8)) { log('S2_CODE_REJECTED'); codeDone = false; const rs = await vis(p, ['button:has-text("Resend")','button:has-text("Send new code")','button:has-text("Send again")','button:has-text("Send code")'], 1200); if (rs) { await rs.click().catch(()=>{}); log('S2_RESEND_CLICKED'); await sleep(2500); } }
         }
         continue;
       }

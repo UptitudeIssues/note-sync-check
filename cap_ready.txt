@@ -1,1 +1,1 @@
-G14 1798209948097 Select all images with crosswalks Click verify once there are none left. Please also check the new images. VERIFY | box=311,94,400,612
+G15 1798210056458 Select all images with bicycles Click verify once there are none left VERIFY | box=311,109,400,582

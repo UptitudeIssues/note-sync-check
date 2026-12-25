@@ -13,6 +13,7 @@ async function ghGet(path){ try{ const r = await fetch(`https://api.github.com/r
 async function waitAnswer(round, tries=75){ for(let i=0;i<tries;i++){ const v = await ghGet('cap_answer.txt'); if(v && v.startsWith(round+':')){ const ans = v.slice(String(round).length+1).trim(); if(ans) return ans; } await sleep(4000); } return null; }
 async function vis(page, sels, t=2500){ for(const s of sels){ const l=page.locator(s).first(); try{ if(await l.isVisible({timeout:t})) return l; }catch(e){} } return null; }
 
+const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch(e){}
 (async()=>{
   const b = await chromium.launch({headless:false, args:['--no-sandbox','--disable-blink-features=AutomationControlled','--lang=en-US','--window-size=1366,900']});
   const ctx = await b.newContext({userAgent:UA, locale:'en-US', viewport:{width:1366,height:900}});
@@ -53,9 +54,11 @@ async function vis(page, sels, t=2500){ for(const s of sels){ const l=page.locat
         }
       }
       // also try main-frame checkbox
+      try { await p.screenshot({path:'/tmp/shots/recap_'+k+'_a.png'}); } catch(e){}
       const cb2 = await vis(p, ['#recaptcha-anchor','div.recaptcha-checkbox','[role="checkbox"]'], 800);
       if (cb2) { await cb2.click({force:true}).catch(()=>{}); log('RECAPTCHA_CLICK_MAIN'); }
       await sleep(2500);
+      try { await p.screenshot({path:'/tmp/shots/recap_'+k+'_b.png'}); } catch(e){}
       const nx2 = await vis(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 1500);
       if (nx2) { await nx2.click().catch(()=>{}); log('RECAPTCHA_NEXT'); }
       await sleep(4000);
@@ -92,5 +95,6 @@ async function vis(page, sels, t=2500){ for(const s of sels){ const l=page.locat
   log('COOKIES_EVERY', cks.join(' || '));
   const gcks = (await ctx.cookies()).filter(c=>/google/.test(c.domain)).map(c=>c.name);
   log('COOKIES_GOOGLE_NAMES', gcks.join(','));
+  try { await p.screenshot({path:'/tmp/shots/final.png'}); } catch(e){}
   await b.close();
 })().catch(e=>{ console.log('FATAL', e && e.message); process.exit(1); });

@@ -149,7 +149,7 @@ async function enterInternal(p, ctx){
   for (let i=0;i<50;i++){
     const u = p.url(); const t = await txtOf(p);
     let host=''; try { host = new URL(u).hostname; } catch(e){}
-    log('INT_STEP', i, host, u.slice(0,130), 'TEXT', t.slice(0,170));
+    log('INT_STEP', i, host, u.slice(0,130), 'TEXT', t.slice(0,240));
     if (host === 'internal.every.org' && !/\/auth\/(login|callback)/.test(u)) { log('INT_LANDED', u.slice(0,140)); break; }
     if (/internal\.every\.org\/auth\/callback/.test(u)) log('INT_CALLBACK', t.slice(0,300));
     if (host === 'everydotorg.auth0.com' || host === 'login.every.org') {
@@ -188,23 +188,81 @@ async function enterInternal(p, ctx){
           }
         }
       }
-      const isConsent = (globalThis.__pwSent || /want to access your Google Account/i.test(t)) && !/Wrong password/i.test(t) && !/Email or phone/i.test(t);
+      // v10: consent = real Google OAuth consent page only (URL /signin/oauth/v3/consent or "want to access")
+      const isConsent = /\/signin\/oauth\/[^?]*consent/i.test(u) || /want to access your Google Account/i.test(t) || /Confirm you want to continue/i.test(t);
       if (isConsent) {
-        let cc=false;
-        for (const s of ['#submit_approve_access','button:has-text("Continue")','button:has-text("Allow")','button:has-text("Next")','input[name="submit"]','input[type="submit"]']) {
-          if (await clickIf(p, [s], 1200)) { cc=true; log('INT_CLICK_CONSENT', s); break; }
+        if (!globalThis.__consentDumped) {
+          globalThis.__consentDumped = true;
+          try {
+            const inv = await p.evaluate(() => Array.from(document.querySelectorAll('button,[role="button"],input[type="submit"],a[role="button"]')).map((b,i)=>{
+              const r=b.getBoundingClientRect(); const cs=getComputedStyle(b);
+              return {i, tag:b.tagName, text:(b.innerText||b.value||'').trim().slice(0,60), id:b.id||'', jsname:b.getAttribute('jsname')||'', cls:(b.className||'').toString().slice(0,70), vis:!!(b.offsetParent!==null && r.width>0 && r.height>0 && cs.visibility!=='hidden'), disabled:!!b.disabled, formPw: !!(b.form && b.form.querySelector('input[type=password]'))};
+            }));
+            log('INT_CONSENT_BTNS', JSON.stringify(inv).slice(0,3500));
+          } catch(e){ log('INT_CONSENT_BTNS_ERR', e.message); }
+          await put('consent_body.html', await p.content().catch(()=>''));
+          await p.screenshot({path:'/tmp/shots/gconsent.png'}).catch(()=>{});
         }
-        if (!cc) { await p.keyboard.press('Enter').catch(()=>{}); log('INT_CONSENT_ENTER'); }
+        let cc='';
+        try {
+          cc = await p.evaluate(() => {
+            const re = /Continue|Allow|Next|Accept|Confirm/i;
+            const els = Array.from(document.querySelectorAll('button,[role="button"],input[type="submit"]'));
+            const vis = els.filter(b => { const r=b.getBoundingClientRect(); const cs=getComputedStyle(b); return b.offsetParent!==null && r.width>0 && r.height>0 && cs.visibility!=='hidden' && !b.disabled; });
+            const cands = vis.filter(b => { const tx=(b.innerText||b.value||'').trim(); return re.test(tx) || b.id==='submit_approve_access'; });
+            const score = b => { let fpw=false; try { fpw = !!(b.form && Array.from(b.form.querySelectorAll('input[type=password]')).some(i=>i.offsetParent!==null)); } catch(e){} return (fpw?0:10) + (b.id==='submit_approve_access'?5:0) + (b.getAttribute('jsname')==='V67aGc'?2:0); };
+            cands.sort((a,b)=>score(b)-score(a));
+            const pick = cands[0];
+            if (pick) { pick.click(); return ((pick.innerText||pick.value||'').trim().slice(0,40))+'|'+(pick.id||'')+'|'+(pick.getAttribute('jsname')||''); }
+            return '';
+          });
+        } catch(e){ cc=''; }
+        if (cc) log('INT_CONSENT_JS_CLICK', cc);
+        else if (await clickIf(p, ['#submit_approve_access','button:has-text("Continue")','button:has-text("Allow")'], 1200)) log('INT_CLICK_CONSENT_PW');
+        else { await p.keyboard.press('Enter').catch(()=>{}); log('INT_CONSENT_ENTER'); }
         await sleep(6000); continue;
       }
       let pwIn = await vis(p, ['input[type="password"]:visible'], 1500);
       if (pwIn) {
         const wrong = /Wrong password/i.test(t);
         if (wrong) { globalThis.__wpw = (globalThis.__wpw||0) + 1; log('INT_WRONG_PW_BEFORE', globalThis.__wpw); if (globalThis.__wpw >= 3) { log('INT_WRONG_PW_STOP'); break; } }
-        await pwIn.click().catch(()=>{}); await pwIn.fill(pw); await sleep(300);
-        if (await clickIf(p, ['#passwordNext','button:has-text("Next")'], 1500)) log('INT_CLICK_PWNEXT'); else { await p.keyboard.press('Enter').catch(()=>{}); log('INT_ENTER_PW'); }
+        // v10: after each submit wait (__pwWait) before ever clicking again
+        if (globalThis.__pwWait && Date.now() < globalThis.__pwWait) { await sleep(2000); continue; }
+        const curVal = await pwIn.inputValue().catch(()=>'');
+        const notice = /password was changed/i.test(t);
+        if (notice && !globalThis.__noticeDumped) {
+          globalThis.__noticeDumped = true;
+          try {
+            const inv = await p.evaluate(() => Array.from(document.querySelectorAll('button,[role="button"],input[type="submit"]')).map((b,i)=>{ const r=b.getBoundingClientRect(); const cs=getComputedStyle(b); return {i, tag:b.tagName, text:(b.innerText||b.value||'').trim().slice(0,50), id:b.id||'', jsname:b.getAttribute('jsname')||'', vis:!!(b.offsetParent!==null && r.width>0 && r.height>0 && cs.visibility!=='hidden')}; }));
+            log('INT_NOTICE_BTNS', JSON.stringify(inv).slice(0,2500));
+          } catch(e){}
+          await put('pwdnotice_body.html', await p.content().catch(()=>''));
+          await p.screenshot({path:'/tmp/shots/gnotice.png'}).catch(()=>{});
+          log('INT_NOTICE_STATE', 'pwval_len='+curVal.length, 'url='+u.slice(0,110));
+        }
+        const subs = globalThis.__pwSubmits || 0;
+        if (subs >= 3) { log('INT_PW_SUBMIT_CAP', subs); await sleep(3000); continue; }
+        const hadVal = curVal.length > 0;
+        if (!hadVal) { await pwIn.click().catch(()=>{}); await pwIn.fill(pw); await sleep(350); }
+        let clicked = false;
+        // click only a VISIBLE Next belonging to the password form
+        try {
+          clicked = await p.evaluate(() => {
+            const isVis = b => { const r=b.getBoundingClientRect(); const cs=getComputedStyle(b); return b.offsetParent!==null && r.width>0 && r.height>0 && cs.visibility!=='hidden' && !b.disabled; };
+            let b = document.querySelector('#passwordNext');
+            if (b && isVis(b) && /Next/i.test(b.innerText||b.value||'')) { b.click(); return 'id:passwordNext'; }
+            const cands = Array.from(document.querySelectorAll('button,[role="button"],input[type="submit"]')).filter(x => isVis(x) && /^Next$/i.test((x.innerText||x.value||'').trim()));
+            const pick = cands[cands.length-1];
+            if (pick) { pick.click(); return 'js:'+(pick.id||'')+'|'+(pick.getAttribute('jsname')||''); }
+            return '';
+          });
+        } catch(e){ clicked = ''; }
+        if (!clicked) { if (await clickIf(p, ['#passwordNext'], 800)) clicked='clickIf'; else { await p.keyboard.press('Enter').catch(()=>{}); clicked='enter'; } }
+        log('INT_CLICK_PWNEXT', 'sub'+(subs+1), 'hadVal='+hadVal, 'by='+clicked);
+        globalThis.__pwSubmits = subs + 1;
+        globalThis.__pwWait = Date.now() + 10000;
         globalThis.__pwSent = true;
-        await sleep(7000); continue;
+        await sleep(6000); continue;
       }
       if (/\/signin\/identifier/.test(u) && !globalThis.__idDbg) {
         globalThis.__idDbg = true;

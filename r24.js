@@ -167,6 +167,34 @@ async function enterInternal(p, ctx){
         await clickIf(p, ['#recaptchaNext','button:has-text("Next")','button[jsname="V67aGc"]'], 2000);
         await sleep(5000); continue;
       }
+      const capImg = await vis(p, ['img#captchaimg','img[alt*="CAPTCHA"]'], 700);
+      if (capImg) {
+        let png=null; try { png = await capImg.screenshot(); } catch(e){}
+        if (png && png.length>300) {
+          const nn = Date.now();
+          await ghPut('r24_captcha.png', png.toString('base64'), 'captcha');
+          await ghPut('r24_ready.txt', 'C'+nn+' '+nn+' image-captcha', 'ready C');
+          log('CAPTCHA_IMG', nn, png.length);
+          let ans=null;
+          for (let w=0; w<75; w++) { const v = await ghGet('r24_ans.txt'); if (v && v.startsWith('C') && v.includes(':')) { ans=v.slice(v.indexOf(':')+1).trim(); break; } await sleep(2000); }
+          log('CAPTCHA_ANS', ans);
+          if (ans === 'reload') { await clickIf(p, ['#captcha-reload','a:has-text("Reload")','button:has-text("Reload")'], 800); await sleep(2500); continue; }
+          if (ans) {
+            const inp = await vis(p, ['input[name="ca"]','input[name="captcha"]','input#ca'], 1200);
+            if (inp) { await inp.click().catch(()=>{}); await inp.fill(ans); await sleep(300); }
+            if (await clickIf(p, ['#identifierNext','button:has-text("Next")'], 1500)) log('CAPTCHA_SUBMIT'); else await p.keyboard.press('Enter').catch(()=>{});
+            await sleep(5000); continue;
+          }
+        }
+      }
+      let pwIn = await vis(p, ['input[type="password"]:visible'], 1500);
+      if (pwIn) {
+        const wrong = /Wrong password/i.test(t);
+        if (wrong) { globalThis.__wpw = (globalThis.__wpw||0) + 1; log('INT_WRONG_PW_BEFORE', globalThis.__wpw); if (globalThis.__wpw >= 3) { log('INT_WRONG_PW_STOP'); break; } }
+        await pwIn.click().catch(()=>{}); await pwIn.fill(pw); await sleep(300);
+        if (await clickIf(p, ['#passwordNext','button:has-text("Next")'], 1500)) log('INT_CLICK_PWNEXT'); else { await p.keyboard.press('Enter').catch(()=>{}); log('INT_ENTER_PW'); }
+        await sleep(7000); continue;
+      }
       if (/\/signin\/identifier/.test(u) && !globalThis.__idDbg) {
         globalThis.__idDbg = true;
         try {
@@ -177,20 +205,12 @@ async function enterInternal(p, ctx){
           log('INT_IDDBG', JSON.stringify(info).slice(0,1600));
         } catch(e){ log('INT_IDDBG_ERR', e.message); }
       }
-      let idIn = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]','input[autocomplete="username"]','input[jsname="YPqjbf"]','input[aria-label="Email or phone"]'], 1200);
-      if (!idIn) { const n = await p.locator('input:visible').count().catch(()=>0); if (n>0) idIn = p.locator('input:visible').first(); }
+      let idIn = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]','input[autocomplete="username"]'], 1500);
       if (idIn) {
         const v = await idIn.inputValue().catch(()=>'');
         if (!v && em) { await idIn.click().catch(()=>{}); await idIn.fill(em); await sleep(300); log('INT_FILLED_EMAIL', em); }
         if (await clickIf(p, ['#identifierNext','button:has-text("Next")'], 1500)) log('INT_CLICK_IDNEXT'); else { await p.keyboard.press('Enter').catch(()=>{}); log('INT_ENTER_EMAIL'); }
         await sleep(5500); continue;
-      }
-      let pwIn = await vis(p, ['input[type=password][name=password]','input[type=password]'], 1500);
-      if (!pwIn) { const n = await p.locator('input[type=password]:visible').count().catch(()=>0); if (n>0) pwIn = p.locator('input[type=password]:visible').first(); }
-      if (pwIn) {
-        await pwIn.click().catch(()=>{}); await pwIn.fill(pw); await sleep(300);
-        if (await clickIf(p, ['#passwordNext','button:has-text("Next")'], 1500)) log('INT_CLICK_PWNEXT'); else { await p.keyboard.press('Enter').catch(()=>{}); log('INT_ENTER_PW'); }
-        await sleep(7000); continue;
       }
       if (em) { try { const t2 = p.getByText(em, {exact:false}).first(); if (await t2.isVisible({timeout:1200})) { await t2.click({timeout:2500}).catch(()=>{}); log('INT_CLICK_EMAIL'); await sleep(4500); continue; } } catch(e){} }
       if (await clickIf(p, ['#submit_approve_access','button:has-text("Continue")','button:has-text("Allow")','button:has-text("Next")','button:has-text("Accept")','button:has-text("Confirm")','input[type="submit"]'], 1500)) { log('INT_CLICK_G'); await sleep(5000); continue; }

@@ -1,0 +1,9 @@
+URL=https://everydotorg.auth0.com/login?state=hKFo2SB2UFV2NFk3eHpBSHVUQmNueFRIVUgySEZRTllJb1djZqFupWxvZ2luo3RpZNkgX0lTREFSbU9RYlZMdXZCdERIVk1qSkROZkhpZjVkeWmjY2lk2SBieGFSSmY5aENHcXpVMkRyT2FTY0lJZjZCTUdKVzJGVw&client=bxaRJf9hCGqzU2DrOaScIIf6BMGJW2FW&protocol=oauth2&scope=openid%20profile%20email%20offline_access&redirect_uri=https%3A%2F%2Finternal.every.org%2Fauth%2Fcallback&response_type=code&code_challenge=PKsEcX4EBvkb6x19zQyHVMTiaTr86PdBC-WziklS9vc&code_challenge_method=S256&nonce=g3xcoHUz4mYMEzU4BWwd-NwYNjWYlgUMRGeL7kFOxu8
+TITLE=Sign In with Auth0
+TEXT=Every.org internal Sign in with Google
+
+CHUNKS=0
+CHUNKLIST=
+
+(config.callbackOnLocationHash ? 'token' : 'code'),
+__token_issuer: config.authorizationServer.issuer

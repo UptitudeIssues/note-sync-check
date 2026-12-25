@@ -1,1 +1,1 @@
-G10 1798206925632 Select all squares with fire hydrants If there are none, click skip SKIP | box=311,109,400,582
+G1 1798207267849 Select all images with cars Click verify once there are none left VERIFY | box=311,109,400,582

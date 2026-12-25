@@ -266,63 +266,65 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
     log('STEP3_URL_S2', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,260).replace(/\n+/g,' | '));
     await tryRecap('after-bday');
     let used = false;
-    for (let a=0;a<3 && !used;a++) {
-      const link = await vis(p, ['a:has-text("Use my existing email")','button:has-text("Use my existing email")','[role="button"]:has-text("Use my existing email")','span:has-text("Use my existing email")','text=Use my existing email address instead'], 2500);
-      if (link) { await link.click().catch(()=>{}); used = true; }
-      else {
-        const cy = await vis(p, ['a:has-text("Create your own Gmail address")','button:has-text("Create your own Gmail address")'], 1500);
-        if (cy) { await cy.click().catch(()=>{}); await sleep(1500); }
-        else await sleep(1500);
-      }
+    const linkSels = ['a:has-text("Use your existing email")','button:has-text("Use your existing email")','[role="button"]:has-text("Use your existing email")','span:has-text("Use your existing email")','a:has-text("Use my existing email")','button:has-text("Use my existing email")','[role="button"]:has-text("Use my existing email")','text=Use your existing email','text=Use my existing email address instead'];
+    for (let a=0;a<4 && !used;a++) {
+      const link = await vis(p, linkSels, 2000);
+      if (link) {
+        try { await link.click({timeout:4000}); } catch(e){ await link.click({force:true}).catch(()=>{}); }
+        await sleep(2500);
+        const tx = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+        log('S2_USE_CLICK', a, p.url().slice(0,90), tx.slice(0,200));
+        if (!/Create a Gmail address for signing in/i.test(tx)) used = true; else await sleep(1000);
+      } else await sleep(1500);
     }
-    await sleep(3500);
     log('STEP3B_URL_S2', p.url().slice(0,110), 'USED', used, (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
-    let e2 = await vis(p, ['input[type="email"]','input[name="email"]','input[aria-label*="Email" i]','input[type="text"]'], 3000);
-    if (e2) { await e2.click(); await e2.fill(mb.addr); await sleep(300); let nx = await vis(p, ['button:has-text("Next")','#next']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500); }
+    let e2 = await vis(p, ['input[type="email"]','input[name="email"]','input[aria-label*="Email" i]','input[type="text"]:visible','input:visible'], 3000);
+    if (e2) { await e2.click().catch(()=>{}); await e2.fill(mb.addr); await sleep(300); let nx = await vis(p, ['button:has-text("Next")','#next']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500); }
     log('STEP4_URL_S2', p.url().slice(0,110), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
     await tryRecap('after-email');
-    {
-      const pws = p.locator('input[type="password"]:visible'); const npw = await pws.count();
-      for (let i=0;i<npw;i++) { await pws.nth(i).click().catch(()=>{}); await pws.nth(i).fill(PW2).catch(()=>{}); await sleep(200); }
-      log('STEP5_PW_S2', 'count='+npw, p.url().slice(0,100));
-      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(6000);
-    }
-    log('STEP6_URL_S2', p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).slice(0,400).replace(/\n+/g,' | '));
-    await tryRecap('after-pw');
-    for (let c=0;c<8;c++) {
+    let codeDone = false, pwDone = false, termsDone = 0;
+    for (let step=0; step<14; step++) {
       const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
-      if (/Enter (the )?code|Verify your email|We sent|verification code|Check your email/i.test(t + ' ' + p.url())) {
-        log('STEP7_CODE_PAGE_S2', c, p.url().slice(0,110), 'inputs='+(await p.locator('input:visible').count()), t.slice(0,220));
+      const u = p.url();
+      log('S2_LOOP', step, u.slice(0,110), t.slice(0,220));
+      if (/myaccount\.google\.com|Welcome to Google|account is ready|Get started|Add recovery/i.test(u + ' ' + t) && !/Create a Gmail address for signing in/i.test(t)) { log('S2_DONE_HINT', step); break; }
+      const pws = p.locator('input[type="password"]:visible'); const npw = await pws.count();
+      if (npw > 0 && !pwDone) {
+        for (let i=0;i<npw;i++) { await pws.nth(i).click().catch(()=>{}); await pws.nth(i).fill(PW2).catch(()=>{}); await sleep(200); }
+        pwDone = true;
+        log('STEP5_PW_S2', 'count='+npw, u.slice(0,100));
+        let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click().catch(()=>{}); else await p.keyboard.press('Enter');
+        await sleep(5000); await tryRecap('after-pw'); continue;
+      }
+      if (!codeDone && /Enter (the )?code|Verify your email|We sent|verification code|Check your email|Confirm your email/i.test(t + ' ' + u)) {
+        const nvis = await p.locator('input:visible').count();
+        log('STEP7_CODE_PAGE_S2', step, u.slice(0,110), 'inputs='+nvis, t.slice(0,220));
         const code = await waitCode(mb, 240);
         log('STEP7_GOT_CODE_S2', code);
+        codeDone = true;
         if (code) {
           const ins = p.locator('input:visible'); const n = await ins.count();
           if (n >= 1) {
             const first = ins.nth(0);
-            await first.click().catch(()=>{});
-            await first.fill(code).catch(async()=>{});
+            await first.click().catch(()=>{}); await first.fill(code).catch(async()=>{});
             await sleep(300);
             const v0 = await first.inputValue().catch(()=>'');
             if (v0.length < code.length && n >= 2) { for (let j=0;j<Math.min(code.length, n);j++){ await ins.nth(j).fill(code[j]).catch(()=>{}); } }
           }
-          await sleep(1500);
-          let nx = await vis(p, ['button:has-text("Next")','button:has-text("Verify")','button:has-text("Confirm")'], 1500);
-          if (nx) await nx.click().catch(()=>{}); else await p.keyboard.press('Enter');
+          await sleep(1200);
+          let nx = await vis(p, ['button:has-text("Next")','button:has-text("Verify")','button:has-text("Confirm")']); if (nx) await nx.click().catch(()=>{}); else await p.keyboard.press('Enter');
           await sleep(6000);
-          log('STEP8_AFTER_CODE_S2', c, p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
+          log('STEP8_AFTER_CODE_S2', step, p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
         }
-        break;
+        continue;
       }
+      if (termsDone < 3 && /Google Terms|Terms of Service|Privacy Policy|I agree|I understand/i.test(t)) {
+        const ag = await vis(p, ['button:has-text("I agree")','button:has-text("Agree")','button:has-text("Accept")','button:has-text("Confirm")','button:has-text("Next")'], 1200);
+        if (ag) { termsDone++; log('STEP9_TERMS_S2', termsDone, u.slice(0,100), t.slice(0,160)); await ag.click().catch(()=>{}); await sleep(5000); continue; }
+      }
+      const sendb = await vis(p, ['button:has-text("Send code")','button:has-text("Get code")','button:has-text("Send verification code")'], 700);
+      if (sendb) { await sendb.click().catch(()=>{}); log('S2_SEND_CODE_CLICKED'); await sleep(3000); continue; }
       await sleep(2000);
-    }
-    for (let g=0; g<5; g++) {
-      const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
-      if (/Google Terms|Privacy Policy|I agree|Terms of Service/i.test(t)) {
-        log('STEP9_TERMS_S2', g, p.url().slice(0,100), t.slice(0,220));
-        const ag = await vis(p, ['button:has-text("I agree")','button:has-text("Agree")','button:has-text("Accept")','button:has-text("Next")','button:has-text("Confirm")'], 1500);
-        if (ag) { await ag.click().catch(()=>{}); await sleep(5000); continue; }
-      }
-      break;
     }
     await tryRecap('end');
     for (let w=0; w<10; w++) { const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' '); if (/Welcome|myaccount|Google Account|Manage your/i.test(t + ' ' + p.url())) break; await sleep(2000); }

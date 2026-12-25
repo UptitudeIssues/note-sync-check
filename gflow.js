@@ -178,6 +178,10 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
     const PW2 = PASSWORD || 'MeadowLane7264';
     async function mkMailbox(){
       try {
+        const nm = 'm' + Math.random().toString(36).slice(2,12);
+        return {provider:'maildrop', addr: nm + '@maildrop.cc', name: nm};
+      } catch(e){ log('S2_MB_MAILDROP_ERR', e.message); }
+      try {
         const dr = await fetch('https://api.mail.tm/domains', {headers:{Accept:'application/json'}});
         const d = await dr.json();
         const doms = (d['hydra:member']||d.members||[]).map(x=>x.domain).filter(Boolean);
@@ -208,11 +212,13 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
       return null;
     }
     async function listMails(mb){
+      if (mb.provider==='maildrop'){ const q = 'query { inbox(mailbox:"' + mb.name + '") { id headerfrom subject date } }'; const r = await fetch('https://api.maildrop.cc/graphql', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({query:q})}); const j = await r.json(); return ((j.data && j.data.inbox)||[]).map(m=>({id:m.id, from:m.headerfrom||'', subject:m.subject||'', intro:''})); }
       if (mb.provider==='mailtm'){ const r = await fetch('https://api.mail.tm/messages?page=1', {headers:{Authorization:'Bearer '+mb.token, Accept:'application/json'}}); const j = await r.json(); return ((j['hydra:member'])||[]).map(m=>({id:m.id, from:((m.from&&m.from.address)||''), subject:m.subject||'', intro:m.intro||''})); }
       if (mb.provider==='1secmail'){ const r = await fetch('https://www.1secmail.com/api/v1/?action=getMessages&login='+mb.login+'&domain='+mb.domain); const j = await r.json(); return (Array.isArray(j)?j:[]).map(m=>({id:m.id, from:m.from||'', subject:m.subject||'', intro:m.subject||''})); }
       const r = await fetch('https://api.guerrillamail.com/ajax.php?f=get_email_list&lang=en&sid_token='+mb.sid+'&offset=0'); const j = await r.json(); return (j.list||[]).map(m=>({id:m.mail_id, from:m.mail_from||'', subject:m.mail_subject||'', intro:m.mail_excerpt||''}));
     }
     async function readMail(mb, id){
+      if (mb.provider==='maildrop'){ const q = 'query { message(mailbox:"' + mb.name + '", id:' + JSON.stringify(id) + ') { id headerfrom subject html data } }'; const r = await fetch('https://api.maildrop.cc/graphql', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({query:q})}); const j = await r.json(); const m = (j.data && j.data.message) || {}; return (m.html||'') + '\n' + (m.data||''); }
       if (mb.provider==='mailtm'){ const r = await fetch('https://api.mail.tm/messages/'+id, {headers:{Authorization:'Bearer '+mb.token, Accept:'application/json'}}); const j = await r.json(); return (j.text||'') + '\n' + (Array.isArray(j.html)?j.html.join(' '):(j.html||'')); }
       if (mb.provider==='1secmail'){ const r = await fetch('https://www.1secmail.com/api/v1/?action=readMessage&login='+mb.login+'&domain='+mb.domain+'&id='+id); const j = await r.json(); return (j.textBody||'') + '\n' + (j.body||''); }
       const r = await fetch('https://api.guerrillamail.com/ajax.php?f=fetch_email&lang=en&sid_token='+mb.sid+'&email_id='+id); const j = await r.json(); return (j.mail_body||'');
@@ -225,8 +231,9 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
         for (const m of list){
           if (seen[m.id]) continue; seen[m.id]=1;
           let raw=''; try{ raw = await readMail(mb, m.id); }catch(e){}
-          const rawFlat = raw.replace(/\s+/g,' ').trim();
-          let txt = (m.subject+' '+raw).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&#\d+;/g,' ').replace(/&amp;/g,'&');
+          const rawFlat = (raw + ' ' + raw.replace(/=\r?\n/g,'').replace(/=([0-9A-Fa-f]{2})/g, (mm,h)=>String.fromCharCode(parseInt(h,16)))).replace(/\s+/g,' ').trim();
+          let qp = raw.replace(/=\r?\n/g,'').replace(/=([0-9A-Fa-f]{2})/g, (mm,h)=>String.fromCharCode(parseInt(h,16)));
+          let txt = (m.subject+' '+raw+' '+qp).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&#\d+;/g,' ').replace(/&amp;/g,'&');
           const flat = txt.replace(/\s+/g,' ').trim();
           let link = '';
           const lm = rawFlat.match(/https?:\/\/[^\s"'<>]*(?:accounts\.google\.com|g\.co\/verify|google\.com\/[^\s"'<>]*verify)[^\s"'<>]*/i);

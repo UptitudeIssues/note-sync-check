@@ -1,1 +1,1 @@
-G4 1798206094823 Select all squares with bicycles If there are none, click skip SKIP | box=311,109,400,582
+G5 1798206144685 Select all images with a fire hydrant Click verify once there are none left. Please try again. VERIFY | box=311,94,400,612

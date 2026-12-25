@@ -20,6 +20,7 @@ permissions:
 jobs:
   gflow:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -41,7 +42,7 @@ jobs:
           PASSWORD: ${{ inputs.password }}
           MODE: ${{ inputs.mode }}
         run: |
-          cd /tmp/gf && timeout 600 xvfb-run -a node gflow.js
+          cd /tmp/gf && timeout 1700 xvfb-run -a node gflow.js
       - name: upload shots
         if: always()
         uses: actions/upload-artifact@v4

@@ -159,6 +159,40 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
     log('SIGNUP_AFTER_PW_URL', p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).slice(0,400).replace(/\n+/g,' | '));
     await sleep(3000);
     log('SIGNUP_FINAL_URL', p.url().slice(0,140), 'TEXT', (await p.innerText('body').catch(()=>'')).slice(0,500).replace(/\n+/g,' | '));
+    {
+      const body = (await p.innerText('body').catch(()=>''));
+      if (/crossflowverification|g\.co\/verify/i.test(p.url() + ' ' + body)) {
+        const mm = body.replace(/\s+/g,' ').match(/g\.co\/verify\/([A-Za-z0-9_-]+)/);
+        const code = mm ? mm[1] : '';
+        log('VERIFY_CODE', code);
+        if (code) {
+          try {
+            const ctx2 = await b.newContext({userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', viewport:{width:390,height:844}, isMobile:true, hasTouch:true, locale:'en-US'});
+            const p2 = await ctx2.newPage();
+            await p2.goto('https://g.co/verify/' + code, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('V2_GOTO_ERR', e.message));
+            await sleep(4000);
+            log('V2_URL', p2.url().slice(0,140), 'TEXT', (await p2.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,400));
+            await p2.screenshot({path:'/tmp/shots/v2_1.png'}).catch(()=>{});
+            for (let s=0; s<5; s++) {
+              const btn = await vis(p2, ['button:has-text("Yes")','button:has-text("Continue")','button:has-text("Confirm")','button:has-text("Verify")','button:has-text("It’s me")','button:has-text("Allow")','div[role="button"]:has-text("Continue")','div[role="button"]:has-text("Yes")','a:has-text("Continue")'], 1500);
+              if (!btn) break;
+              const bt = await btn.innerText().catch(()=>''); 
+              await btn.click().catch(()=>{}); await sleep(3000);
+              log('V2_STEP', s, bt.trim().slice(0,30), p2.url().slice(0,120), (await p2.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,200));
+              await p2.screenshot({path:'/tmp/shots/v2_step'+s+'.png'}).catch(()=>{});
+            }
+            for (let w=0; w<15; w++) {
+              await sleep(2000);
+              const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
+              if (!/Verify some info before creating|Scan the QR code/i.test(t) && !/crossflowverification/.test(p.url())) { log('VERIFY_ADVANCED', w, p.url().slice(0,100), t.slice(0,200)); break; }
+            }
+            log('SIGNUP_AFTER_VERIFY_URL', p.url().slice(0,140), 'TEXT', (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,500));
+            await p.screenshot({path:'/tmp/shots/signup_after_verify.png'}).catch(()=>{});
+            await ctx2.close().catch(()=>{});
+          } catch(e) { log('VERIFY_ERR', e.message); }
+        }
+      }
+    }
     await p.screenshot({path:'/tmp/shots/signup_final.png'}).catch(()=>{});
     const cks = (await ctx.cookies()).filter(c=>/google/.test(c.domain)).map(c=>c.name);
     log('COOKIES_GOOGLE_NAMES', cks.join(','));

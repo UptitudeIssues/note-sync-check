@@ -1,1 +1,1 @@
-G19 1798210570130 Select all images with bridges VERIFY | box=311,109,400,582
+G20 1798210695681 Select all images with crosswalks Click verify once there are none left. VERIFY | box=311,109,400,582

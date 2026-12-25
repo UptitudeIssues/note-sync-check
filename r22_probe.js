@@ -55,6 +55,30 @@ async function clickByText(p, re){
     }, {src: re.source, flags: re.flags, maxLen: 80});
   } catch(e) { return 'ERR ' + e.message; }
 }
+async function rectClick(p, re){
+  try {
+    const info = await p.evaluate(({src, flags}) => {
+      let re; try { re = new RegExp(src, flags); } catch(e){ return null; }
+      const els = Array.from(document.querySelectorAll('button,[role="button"],[role="link"],a,div[jsname],span,li,input[type="submit"]'));
+      const out=[];
+      for (const e of els){
+        let r; try{r=e.getBoundingClientRect();}catch(x){continue}
+        const cs=getComputedStyle(e);
+        if (!(e.offsetParent!==null && r.width>0 && r.height>0 && cs.visibility!=='hidden' && cs.display!=='none' && parseFloat(cs.opacity||'1')>0.05)) continue;
+        const tx=((e.innerText||e.value||e.textContent)||'').replace(/\s+/g,' ').trim();
+        if (!tx || tx.length>60) continue;
+        if (!re.test(tx)) continue;
+        out.push({x:r.x+r.width/2, y:r.y+r.height/2, w:r.width, h:r.height, area:r.width*r.height, tx, tag:e.tagName, role:e.getAttribute('role')||'', id:e.id||'', html:(e.outerHTML||'').slice(0,500)});
+      }
+      out.sort((a,b)=>a.area-b.area);
+      return out.slice(0,6);
+    }, {src: re.source, flags: re.flags});
+    if (!info || !info.length) return {ok:false, reason:'nomatch'};
+    const pick = info[0];
+    try { await p.mouse.click(pick.x, pick.y); } catch(e){ return {ok:false, reason:'mouseerr '+e.message, pick}; }
+    return {ok:true, pick, all:info.map(x=>x.tx+'@'+Math.round(x.area)+':'+x.tag+'.'+(x.role||'')+'#'+(x.id||''))};
+  } catch(e){ return {ok:false, reason:'ERR '+e.message}; }
+}
 async function dumpState(p, name){
   try {
     const u = p.url();
@@ -251,14 +275,18 @@ async function tryOne(p, ctx, em, pw){
   if (/challenge\/(pk|iap|dp|totp|sk)\b/i.test(u) || /Complete sign-in using your passkey|Tap Yes|Google Authenticator/i.test(t)) {
     log('P_PRE_CHALLENGE', em, u.slice(0,110), 'TEXT', t.slice(0,260));
     await dumpState(p, 'pre_'+tag);
-    const c1 = await clickByText(p, /Try another way/i);
-    log('P_TNA_CLICK', em, c1);
-    await sleep(3000);
+    const r1 = await rectClick(p, /Try another way/i);
+    log('P_TNA_CLICK', em, JSON.stringify(r1).slice(0,600));
+    if (!r1.ok) { const c1b = await clickByText(p, /Try another way/i); log('P_TNA_CLICK2', em, c1b); }
+    // poll for page change up to 9s
+    let changed=false, u0=p.url();
+    for (let w=0; w<18; w++) { await sleep(500); const uu=p.url(); const tt=await txtOf(p); if (uu!==u0 || !/Try another way/i.test(tt) || /Use your password|Enter your password|Get a verification code/i.test(tt)) { changed=true; break; } }
+    log('P_TNA_CHANGED', em, changed, p.url().slice(0,130), 'TEXT', (await txtOf(p)).slice(0,400));
     const d = await dumpState(p, 'tna_'+tag);
     log('P_TNA_PAGE', em, d.u.slice(0,120), 'TEXT', d.t.slice(0,400));
-    const c2 = await clickByText(p, /Use your password|Enter your password|^Password$|Use password|Type your password/i);
-    log('P_TNA_PW', em, c2);
-    if (!c2 || /^ERR/.test(c2)) { log('P_TNA_NO_PWOPT', em); return false; }
+    const r2 = await rectClick(p, /password/i);
+    log('P_TNA_PW', em, JSON.stringify(r2).slice(0,700));
+    if (!r2.ok) { const c2b = await clickByText(p, /Use your password|Enter your password|^Password$|Use password|Type your password/i); log('P_TNA_PW2', em, c2b); if (!c2b || /^ERR/.test(c2b)) { log('P_TNA_NO_PWOPT', em); return false; } }
     await sleep(3500);
     log('P_AFTER_PWOPT', em, p.url().slice(0,120), 'TEXT', (await txtOf(p)).slice(0,260));
   }
@@ -274,9 +302,10 @@ async function tryOne(p, ctx, em, pw){
   log('P_VERDICT', em, cl.verdict, cl.uu.slice(0,120), 'TEXT', cl.tt.slice(0,200));
   if (cl.verdict === '2FA' || /challenge\/(iap|dp|totp|sk|sms)/i.test(cl.uu)) {
     await dumpState(p, '2fa_'+tag);
-    const c1 = await clickByText(p, /Try another way/i);
-    log('P_2FA_TNA_CLICK', em, c1);
-    await sleep(3000);
+    const r1 = await rectClick(p, /Try another way/i);
+    log('P_2FA_TNA_CLICK', em, JSON.stringify(r1).slice(0,600));
+    if (!r1.ok) { const c1b = await clickByText(p, /Try another way/i); log('P_2FA_TNA_CLICK2', em, c1b); }
+    await sleep(4000);
     const d = await dumpState(p, '2fa_opts_'+tag);
     log('P_2FA_OPTS', em, d.u.slice(0,120), 'TEXT', d.t.slice(0,500));
   }

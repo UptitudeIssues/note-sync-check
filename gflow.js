@@ -238,10 +238,11 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
           let link = '';
           const lm = rawFlat.match(/https?:\/\/[^\s"'<>]*(?:accounts\.google\.com|g\.co\/verify|google\.com\/[^\s"'<>]*verify)[^\s"'<>]*/i);
           if (lm) link = lm[0].replace(/&amp;/g,'&').replace(/[),.;]+$/,'');
-          let code = '';
-          for (const rx of [/G[\s\-‐-―]?(\d{4,8})/, /(?:code|c.digo|verification|verify)[^0-9]{0,80}(\d{4,8})/i, /\b(\d{6})\b/, /\b(\d{4})\b/]) { const mm = flat.match(rx); if (mm) { code = mm[1]; break; } }
-          if (!code) { const mm2 = rawFlat.match(/G[\s\-]?(\d{4,8})/); if (mm2) code = mm2[1]; }
-          log('S2_MAIL_ITEM', m.id, m.from.slice(0,60), m.subject.slice(0,70), 'code='+(code||''), 'link='+link.slice(0,100), 'RAW='+rawFlat.slice(0,500));
+          const cands = [];
+          for (const rx of [/this code[^0-9]{0,160}(\d{4,8})/i, /code to verify[^0-9]{0,160}(\d{6})/i, /G[\s\-‐-―]?(\d{4,8})/, /(?<![A-Za-z0-9])(\d{6})(?![A-Za-z0-9])/, /(?<![A-Za-z0-9])(\d{4})(?![A-Za-z0-9])/]) { const mm = flat.match(rx); if (mm && !cands.includes(mm[1])) cands.push(mm[1]); }
+          let code = cands.find(x=>x.length===6) || cands[0] || '';
+          const ci = flat.indexOf(code);
+          log('S2_MAIL_ITEM', m.id, m.from.slice(0,60), m.subject.slice(0,70), 'code='+(code||''), 'cands='+cands.join('/'), 'CTX='+(code?flat.slice(Math.max(0,ci-70),ci+20):flat.slice(0,200)), 'link='+link.slice(0,100));
           if (code || link) return {code, link};
         }
         if (i%8===0) log('S2_MAIL_WAIT', i*3, 'n='+list.length);

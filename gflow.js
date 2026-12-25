@@ -31,85 +31,72 @@ async function vis(page, sels, t=2500){ for(const s of sels){ const l=page.locat
 
 let GR = 0;
 async function getBf(p){ return p.frames().find(f=>/bframe/i.test(f.url())); }
-async function anchorState(p){
-  const af = p.frames().find(f=>/anchor/i.test(f.url()));
-  if (!af) return {exists:false, txt:'', checked:false, af:null};
-  let txt=''; try{ txt=(await af.locator('body').innerText()).replace(/\s+/g,' ').trim(); }catch(e){}
-  let checked=false; try{ const cb = af.locator('#recaptcha-anchor').first(); const ac = await cb.getAttribute('aria-checked'); checked = (ac==='true'); }catch(e){}
-  return {exists:true, txt, checked, af};
-}
+async function getAf(p){ return p.frames().find(f=>/anchor/i.test(f.url())); }
+async function anchorChecked(p){ try { const af=await getAf(p); if(!af) return false; return (await af.locator('#recaptcha-anchor').first().getAttribute('aria-checked'))==='true'; } catch(e){ return false; } }
+async function anchorExpired(p){ try { const af=await getAf(p); if(!af) return false; const t=await af.locator('body').innerText(); return /expired/i.test(t); } catch(e){ return false; } }
 async function bfText(bf){ try { return (await bf.locator('body').innerText()).replace(/\s+/g,' ').trim(); } catch(e){ return ''; } }
 async function tileCount(bf){ try { return await bf.locator('td.rc-imageselect-tile:visible').count(); } catch(e){ return 0; } }
+async function gridBox(p, bf){
+  let box=null;
+  try { const el = bf.locator('#rc-imageselect').first(); if (await el.count()) box = await el.boundingBox(); } catch(e){}
+  if (!box) { try { const fe = await bf.frameElement(); if (fe) box = await fe.boundingBox(); } catch(e){} }
+  return box;
+}
 
 async function solveRecaptcha(p){
-  let lastClick = 0;
-  for (let attempt=0; attempt<8; attempt++){
-    let st = await anchorState(p);
-    if (!st.exists) { await sleep(1200); continue; }
-    if (st.checked) { log('ANCHOR_CHECKED', attempt); return true; }
+  let lastClick=0;
+  for (let attempt=0; attempt<10; attempt++){
+    if (await anchorChecked(p)) { log('ANCHOR_CHECKED', attempt); return true; }
     let bf = await getBf(p);
     let tiles = bf ? await tileCount(bf) : 0;
-    const expired = /expired/i.test(st.txt);
-    if (tiles===0 || expired) {
-      if (Date.now() - lastClick > 2500) {
-        try { await st.af.locator('#recaptcha-anchor').first().click({force:true}); lastClick=Date.now(); log('RECAPTCHA_CLICK', attempt, 'expired='+expired); } catch(e){ log('CLICK_ERR', e.message); }
-        await sleep(2500);
+    let exp0 = await anchorExpired(p);
+    if (tiles===0 || exp0) {
+      if (Date.now()-lastClick>2000) {
+        try { const af=await getAf(p); await af.locator('#recaptcha-anchor').first().click({force:true}); lastClick=Date.now(); log('RECAPTCHA_CLICK', attempt, 'tiles='+tiles, 'expired='+exp0); } catch(e){ log('CLICK_ERR', e.message); }
       }
+      for (let w=0; w<80; w++){ await sleep(250); bf = await getBf(p); if (bf) tiles = await tileCount(bf); if (tiles>0) break; }
+      if (!tiles) { log('NO_TILES', attempt); continue; }
     }
-    // wait for fresh visible tiles
-    let fresh=false;
-    for (let w=0; w<12; w++){
-      st = await anchorState(p);
-      if (st.checked) { log('ANCHOR_CHECKED_WAIT', attempt, w); return true; }
-      bf = await getBf(p);
-      tiles = bf ? await tileCount(bf) : 0;
-      if (!/expired/i.test(st.txt) && tiles>0) { fresh=true; break; }
-      await sleep(1000);
-    }
-    if (!fresh) { log('NOT_FRESH', attempt, 'anchor=', st.txt.slice(0,100)); await sleep(1000); continue; }
     let solved=false;
-    for (let g=0; g<5; g++){
-      st = await anchorState(p);
-      if (st.checked) { solved=true; break; }
+    for (let g=0; g<6; g++){
+      if (await anchorChecked(p)) { solved=true; break; }
       bf = await getBf(p);
       if (!bf) { solved=true; break; }
       tiles = await tileCount(bf);
       if (!tiles) { solved=true; break; }
-      if (/expired/i.test(st.txt)) { log('GRID_EXPIRED', g, st.txt.slice(0,100)); break; }
-      const bt = await bfText(bf);
-      // clip: locate bframe iframe in main frame DOM
-      let box=null;
-      try { const ifr = p.locator('iframe[src*="bframe"]').first(); if (await ifr.count()) box = await ifr.boundingBox(); } catch(e){}
-      let shot=null;
-      try { shot = box ? await p.screenshot({type:'png', clip: box}) : await p.screenshot({type:'png'}); } catch(e){ try{ shot = await p.screenshot({type:'png'}); }catch(e2){ shot = Buffer.from(''); } }
+      // screenshot ASAP
+      let box = await gridBox(p, bf);
+      let shot=null, t0=Date.now();
+      try { shot = box ? await p.screenshot({type:'png', clip: box, scale:'css'}) : await p.screenshot({type:'png'}); } catch(e){ try{ shot = await p.screenshot({type:'png'}); }catch(e2){ shot = Buffer.from(''); } }
       GR++; const r = GR;
-      const promptShort = (bt + ' | anchor=' + st.txt).slice(0,170);
-      await Promise.all([ ghPut('cap_grid.png', shot, 'grid '+r), ghPut('cap_ready.txt', 'G'+r+' '+Date.now()+' clipped='+(box?'1':'0')+' '+promptShort, 'ready '+r) ]);
-      log('GRID_ROUND', r, 'tiles', tiles, 'PNGLEN', shot.length, 'CLIP', box?'1':'0', 'PROMPT', promptShort);
+      await ghPut('cap_grid.png', shot, 'grid '+r);
+      const bt = await bfText(bf);
+      const promptShort = (bt + ' | box=' + (box? [Math.round(box.x),Math.round(box.y),Math.round(box.width),Math.round(box.height)].join(','):'null')).slice(0,170);
+      await ghPut('cap_ready.txt', 'G'+r+' '+Date.now()+' '+promptShort, 'ready '+r);
+      log('GRID_ROUND', r, 'tiles', tiles, 'PNGLEN', shot.length, 'PROMPT', promptShort, 'ms', Date.now()-t0);
       const ans = await waitGrid(r, 50);
       log('GRID_ANS', r, ans);
       if (!ans) return false;
-      if (ans.startsWith('reload')) { try{ await bf.locator('#recaptcha-reload-button').click(); }catch(e){} await sleep(2500); continue; }
+      if (ans.startsWith('reload')) { try{ await bf.locator('#recaptcha-reload-button').click(); }catch(e){} await sleep(1500); continue; }
       if (ans !== 'verify' && ans !== 'none') {
         const idxs = ans.replace(/^grid:/,'').split(',').map(x=>parseInt(x.trim(),10)).filter(x=>!isNaN(x));
         const tl = bf.locator('td.rc-imageselect-tile');
-        for (const ii of idxs) { try { await tl.nth(ii).click({force:true}); await sleep(400); } catch(e){} }
+        for (const ii of idxs) { try { await tl.nth(ii).click({force:true}); await sleep(350); } catch(e){} }
       }
-      if (ans === 'clickonly') { await sleep(1200); continue; }
-      await sleep(300);
+      if (ans === 'clickonly') { await sleep(800); continue; }
       try { await bf.locator('#recaptcha-verify-button').click(); } catch(e){ log('VERIFY_CLICK_ERR', e.message); }
-      await sleep(3000);
-      st = await anchorState(p);
-      if (st.checked) { log('SOLVED_AFTER_VERIFY', g); solved=true; break; }
+      // wait briefly then inspect
+      for (let w=0; w<12; w++){ await sleep(300); if (await anchorChecked(p)) break; }
+      if (await anchorChecked(p)) { log('SOLVED_AFTER_VERIFY', g); solved=true; break; }
       bf = await getBf(p);
       const tc2 = bf ? await tileCount(bf) : 0;
-      const t2 = bf ? await bfText(bf) : '';
-      log('AFTER_VERIFY', g, 'tiles', tc2, 'expired', /expired/i.test(st.txt), 'TEXT', t2.slice(0,140), 'ANCHOR', st.txt.slice(0,80));
-      if (/expired/i.test(st.txt)) { break; }
+      const exp2 = await anchorExpired(p);
+      log('AFTER_VERIFY', g, 'tiles', tc2, 'expired', exp2, 'TEXT', bf? (await bfText(bf)).slice(0,120) : 'nobf');
+      if (exp2) { break; }
       if (!bf || !tc2) { solved=true; break; }
     }
     if (solved) return true;
-    await sleep(800);
+    await sleep(500);
   }
   return false;
 }

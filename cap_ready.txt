@@ -1,1 +1,1 @@
-G1 1798202169661 clipped=1 Select all images with crosswalks Click verify once there are none left. VERIFY | anchor=I'm not a robot reCAPTCHA
+G2 1798202252384 clipped=1 Select all images with crosswalks Click verify once there are none left. Please select all matching images. VERIFY | anchor=I'm not a robot reCAPTCHA

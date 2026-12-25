@@ -1,1 +1,1 @@
-G6 1798203971603 Select all squares with traffic lights If there are none, click skip SKIP | box=311,109,400,582
+G7 1798204070472 Select all images with mountains or hills VERIFY | box=311,109,400,582

@@ -110,6 +110,45 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
   const p = await ctx.newPage();
   const api = ctx.request;
   let stateStr = '';
+  if (MODE === 'signup') {
+    const FIRST = process.env.FIRST || 'Dana', LAST = process.env.LAST || 'Whitfield';
+    await p.goto('https://accounts.google.com/signup/v2/createaccount?flowName=GlifWebSignIn&flowEntry=SignUp', {waitUntil:'domcontentloaded', timeout:60000});
+    await sleep(4000);
+    let fn = await vis(p, ['input[name="firstName"]','input[aria-label="First name"]']);
+    if (fn) { await fn.click(); await fn.fill(FIRST); let ln = await vis(p, ['input[name="lastName"]']); if (ln) await ln.fill(LAST);
+      let nx = await vis(p, ['#accountDetailsNext','button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4000); }
+    log('SIGNUP_STEP2_URL', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,150).replace(/\n+/g,' | '));
+    const mc = await vis(p, ['div[role="combobox"]:has-text("Month")'], 1500);
+    if (mc) { await mc.click(); await sleep(1200); await p.locator('[role="option"]:has-text("March")').first().click().catch(async()=>{ await p.locator('[role="option"]').first().click(); }); await sleep(800);
+      const day = await vis(p, ['input#day']); if (day) await day.fill('14'); const yr = await vis(p, ['input#year']); if (yr) await yr.fill('1991');
+      const g = await vis(p, ['div[role="combobox"]:has-text("Gender")'], 1200); if (g) { await g.click(); await sleep(1000); const o = await vis(p, ['[role="option"]:has-text("Rather not say")','[role="option"]']); if (o) await o.click(); await sleep(600); }
+      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4000); }
+    log('SIGNUP_STEP3_URL', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
+    const radio = p.locator('input[name="usernameRadio"]').first();
+    if (await radio.count()) {
+      try { const val = await p.locator('input[name="usernameRadio"]:checked, input[name="username"]').first().inputValue().catch(()=>''); log('SIGNUP_USERNAME_VAL', val); } catch(e){}
+      const bodyNow = await p.innerText('body').catch(()=>'');
+      log('SIGNUP_SUGGEST_TEXT', bodyNow.replace(/\s+/g,' ').slice(0,300));
+      await radio.check({force:true}).catch(async()=>{ await radio.click({force:true}).catch(()=>{}); }); await sleep(700);
+      let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); await sleep(4000);
+    }
+    log('SIGNUP_STEP4_URL', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
+    // handle recaptcha if any
+    if (/recaptcha|Confirm you/i.test(p.url() + (await p.innerText('body').catch(()=>'')))) {
+      log('SIGNUP_RECAPTCHA');
+    }
+    const pws = p.locator('input[type="password"]:visible'); const npw = await pws.count();
+    for (let i=0;i<npw;i++) { await pws.nth(i).click().catch(()=>{}); await pws.nth(i).fill(PASSWORD).catch(()=>{}); await sleep(200); }
+    log('SIGNUP_PW_COUNT', npw);
+    let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(5000);
+    log('SIGNUP_AFTER_PW_URL', p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).slice(0,400).replace(/\n+/g,' | '));
+    await sleep(3000);
+    log('SIGNUP_FINAL_URL', p.url().slice(0,140), 'TEXT', (await p.innerText('body').catch(()=>'')).slice(0,500).replace(/\n+/g,' | '));
+    await p.screenshot({path:'/tmp/shots/signup_final.png'}).catch(()=>{});
+    const cks = (await ctx.cookies()).filter(c=>/google/.test(c.domain)).map(c=>c.name);
+    log('COOKIES_GOOGLE_NAMES', cks.join(','));
+    await b.close(); return;
+  }
   if (MODE === 'login') {
     const h = {'Origin':'https://staging.every.org','Referer':'https://staging.every.org/','User-Agent':UA};
     const r1 = await api.get('https://api.staging.every.org/api/csrf', {headers:h});

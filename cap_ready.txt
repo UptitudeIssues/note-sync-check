@@ -1,1 +1,1 @@
-G6 1798203329559 Select all images with bicycles Click verify once there are none left VERIFY | box=311,109,400,582
+G7 1798203455122 Select all squares with motorcycles If there are none, click skip SKIP | box=311,109,400,582

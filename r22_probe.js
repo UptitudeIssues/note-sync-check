@@ -294,6 +294,17 @@ async function tryOne(p, ctx, em, pw){
     await p.screenshot({path:'/tmp/shots/tna_'+tag+'.png'}).catch(()=>{});
     const d = await dumpState(p, 'tna_'+tag);
     log('P_TNA_PAGE', em, d.u.slice(0,120), 'TEXT', d.t.slice(0,400));
+    if (/challenge\/pk/i.test(p.url())) {
+      try {
+        const uu = new URL(p.url());
+        uu.pathname = uu.pathname.replace(/challenge\/pk$/, 'challenge/selection');
+        log('P_URLSWAP_SEL', em, uu.toString().slice(0,160));
+        await p.goto(uu.toString(), {waitUntil:'domcontentloaded', timeout:45000});
+        await sleep(3500);
+        log('P_URLSWAP_STATE', em, p.url().slice(0,120), 'TEXT', (await txtOf(p)).slice(0,300));
+        await dumpState(p, 'sel_'+tag);
+      } catch(e){ log('P_URLSWAP_ERR', em, e.message); }
+    }
     if (!/input[type="password"]/i.test(await p.content().catch(()=>'')) || /challenge\/selection/i.test(p.url())) {
       const r2 = await rectClick(p, /password/i);
       log('P_TNA_PW', em, JSON.stringify(r2).slice(0,700));

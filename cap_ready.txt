@@ -1,1 +1,1 @@
-G2 1798203676463 Select all images with a bus Click verify once there are none left. Please also check the new images. VERIFY | box=311,94,400,612
+G3 1798203732358 Select all squares with motorcycles If there are none, click skip Please try again. SKIP | box=311,94,400,612

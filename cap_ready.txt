@@ -1,1 +1,1 @@
-G2 1798202702965 Select all images with a bus Click verify once there are none left. Please also check the new images. VERIFY | box=311,94,400,612
+G1 1798202922934 Select all images with a fire hydrant Click verify once there are none left. VERIFY | box=311,109,400,582

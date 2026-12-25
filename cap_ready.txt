@@ -1,1 +1,1 @@
-G4 1798203798813 Select all squares with buses If there are none, click skip SKIP | box=311,109,400,582
+G5 1798203912529 Select all squares with motorcycles If there are none, click skip SKIP | box=311,109,400,582

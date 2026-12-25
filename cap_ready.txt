@@ -1,1 +1,1 @@
-G2 1798202252384 clipped=1 Select all images with crosswalks Click verify once there are none left. Please select all matching images. VERIFY | anchor=I'm not a robot reCAPTCHA
+G3 1798202383914 clipped=1 Select all squares with traffic lights If there are none, click skip SKIP | anchor=I'm not a robot reCAPTCHA

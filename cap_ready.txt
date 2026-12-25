@@ -1,1 +1,1 @@
-G18 1798210433790 Select all squares with buses If there are none, click skip SKIP | box=311,109,400,582
+G19 1798210570130 Select all images with bridges VERIFY | box=311,109,400,582

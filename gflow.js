@@ -225,7 +225,17 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
             await sleep(5000);
           } else break;
         }
-        const pwx = await vis(p, ['input[type=password][name=password]','input[type=password]'], 3000);
+        let pwx = await vis(p, ['input[type=password][name=password]','input[type=password]'], 3000);
+        if (!pwx) {
+          const taw = await vis(p, ['button:has-text("Try another way")','div[role="button"]:has-text("Try another way")','a:has-text("Try another way")','div[role="link"]:has-text("Try another way")'], 1500);
+          if (taw) {
+            await taw.click().catch(()=>{}); await sleep(2500);
+            log('MULTI_TAW', em, (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,200));
+            const pwopt = await vis(p, ['div[role="link"]:has-text("Enter your password")','li:has-text("Enter your password")','button:has-text("Enter your password")','text=Enter your password'], 2000);
+            if (pwopt) { await pwopt.click().catch(()=>{}); await sleep(3000); }
+            pwx = await vis(p, ['input[type=password][name=password]','input[type=password]'], 3000);
+          }
+        }
         if (!pwx) { log('MULTI_NOPW', em, p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,160)); continue; }
         await pwx.click(); await pwx.fill(pw); await sleep(300);
         let nx4 = await vis(p, ['#passwordNext','button:has-text("Next")'], 2000); if (nx4) await nx4.click(); else await p.keyboard.press('Enter');

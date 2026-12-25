@@ -124,6 +124,17 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
       const g = await vis(p, ['div[role="combobox"]:has-text("Gender")'], 1200); if (g) { await g.click(); await sleep(1000); const o = await vis(p, ['[role="option"]:has-text("Rather not say")','[role="option"]']); if (o) await o.click(); await sleep(600); }
       let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4000); }
     log('SIGNUP_STEP3_URL', p.url().slice(0,90), (await p.innerText('body').catch(()=>'')).slice(0,300).replace(/\n+/g,' | '));
+    {
+      const b3 = await p.innerText('body').catch(()=>'');
+      const mm = b3.match(/([A-Za-z0-9.]+@gmail\.com)/);
+      if (/Create a Gmail address for signing in/.test(b3) && mm) {
+        const sug = mm[1]; log('SIGNUP_SUGGEST', sug);
+        try { await p.getByText(sug, {exact:false}).first().click({timeout:6000}); } catch(e) { try { await p.locator('[role="radio"]').first().click({timeout:4000}); } catch(e2){ log('SUGGEST_CLICK_ERR', e2.message); } }
+        await sleep(900);
+        let nx = await vis(p, ['button:has-text("Next")']); if (nx) await nx.click(); else await p.keyboard.press('Enter'); await sleep(4500);
+        log('SIGNUP_AFTER_SUGGEST_URL', p.url().slice(0,100), (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,220));
+      }
+    }
     for (let u=0; u<4; u++) {
       const userIn = await vis(p, ['input[name="username"]'], 2500);
       if (!userIn) break;

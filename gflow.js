@@ -113,7 +113,9 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
   if (MODE === 'internal') {
     const BASE = process.env.TARGET || 'https://internal.every.org';
     log('INT_START', BASE, EMAIL);
-    await p.goto(BASE + '/', {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('INT_GOTO_ERR', e.message));
+    let authUrl = '';
+    try { const rl = await ctx.request.get(BASE + '/auth/login', {maxRedirects: 0, timeout: 30000}); const lc = rl.headers()['location'] || ''; log('INT_LOGIN_LOC', rl.status(), lc.slice(0,120)); if (/auth0\.com\/authorize/.test(lc)) { authUrl = lc + (lc.includes('?') ? '&' : '?') + 'connection=google-oauth2'; } } catch(e){ log('INT_LOGINPROBE_ERR', e.message); }
+    await p.goto(authUrl || (BASE + '/'), {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('INT_GOTO_ERR', e.message));
     await sleep(4500);
     log('INT_URL1', p.url().slice(0,160));
     let ie = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]'], 8000);
@@ -166,6 +168,7 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
     }
     const cks = (await ctx.cookies()).filter(c=>/every\.org/.test(c.domain)).map(c=>c.domain+' '+c.name+'='+String(c.value).slice(0,40));
     log('INT_COOKIES', cks.join(' || '));
+    try { const ist = await ctx.storageState(); await ghPut('int_state.json', JSON.stringify(ist), 'internal state'); log('INT_STATE_SAVED', (JSON.stringify(ist)).length); } catch(e){ log('INT_STATE_ERR', e.message); }
     try { await p.screenshot({path:'/tmp/shots/internal_final.png'}); } catch(e){}
     await b.close(); return;
   }
@@ -327,6 +330,7 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
     log('FINAL_TEXT_S2', (await p.innerText('body').catch(()=>'')).slice(0,600).replace(/\n+/g,' | '));
     const gcks = (await ctx.cookies()).filter(c=>/google/.test(c.domain)).map(c=>c.name);
     log('COOKIES_GOOGLE_NAMES_S2', gcks.join(','));
+    try { const stt = await ctx.storageState(); await ghPut('g_state.json', JSON.stringify(stt), 'google state'); log('S2_STATE_SAVED', 'g_state.json', (JSON.stringify(stt)).length); } catch(e){ log('S2_STATE_ERR', e.message); }
     try { await p.screenshot({path:'/tmp/shots/signup2_final.png'}); } catch(e){}
     await b.close(); return;
   }

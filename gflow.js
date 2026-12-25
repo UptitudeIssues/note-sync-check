@@ -56,6 +56,8 @@ async function solveRecaptcha(p){
       }
       for (let w=0; w<80; w++){ await sleep(250); bf = await getBf(p); if (bf) tiles = await tileCount(bf); if (tiles>0) break; }
       if (!tiles) { log('NO_TILES', attempt); continue; }
+      await sleep(1200);  // let the fade-in animation settle
+      bf = await getBf(p); if (bf) tiles = await tileCount(bf);
     }
     let solved=false;
     for (let g=0; g<6; g++){

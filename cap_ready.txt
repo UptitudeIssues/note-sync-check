@@ -1,1 +1,1 @@
-G5 1798207683064 Select all images with crosswalks Click verify once there are none left. VERIFY | box=311,109,400,582
+G6 1798207808963 Select all images with a fire hydrant Click verify once there are none left. VERIFY | box=311,109,400,582

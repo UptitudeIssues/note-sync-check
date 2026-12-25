@@ -1,1 +1,1 @@
-G3 1798206055303 Select all squares with bicycles If there are none, click skip Please try again. SKIP | box=311,94,400,612
+G4 1798206094823 Select all squares with bicycles If there are none, click skip SKIP | box=311,109,400,582

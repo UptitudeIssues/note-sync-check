@@ -224,14 +224,18 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
         let list=[]; try{ list = await listMails(mb); }catch(e){ log('S2_MAIL_LIST_ERR', e.message); continue; }
         for (const m of list){
           if (seen[m.id]) continue; seen[m.id]=1;
-          let body=''; try{ body = await readMail(mb, m.id); }catch(e){}
-          let txt = (m.subject+' '+body).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&#\d+;/g,' ').replace(/&amp;/g,'&');
-          txt = txt.replace(/(\d{3})[ \-‐-―](\d{3})/g,'$1$2');
+          let raw=''; try{ raw = await readMail(mb, m.id); }catch(e){}
+          const rawFlat = raw.replace(/\s+/g,' ').trim();
+          let txt = (m.subject+' '+raw).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&#\d+;/g,' ').replace(/&amp;/g,'&');
           const flat = txt.replace(/\s+/g,' ').trim();
+          let link = '';
+          const lm = rawFlat.match(/https?:\/\/[^\s"'<>]*(?:accounts\.google\.com|g\.co\/verify|google\.com\/[^\s"'<>]*verify)[^\s"'<>]*/i);
+          if (lm) link = lm[0].replace(/&amp;/g,'&').replace(/[),.;]+$/,'');
           let code = '';
           for (const rx of [/G[\s\-‐-―]?(\d{4,8})/, /(?:code|c.digo|verification|verify)[^0-9]{0,80}(\d{4,8})/i, /\b(\d{6})\b/, /\b(\d{4})\b/]) { const mm = flat.match(rx); if (mm) { code = mm[1]; break; } }
-          log('S2_MAIL_ITEM', m.id, m.from.slice(0,60), m.subject.slice(0,70), 'code='+(code||''), 'BODY='+flat.slice(0,320));
-          if (code) return code;
+          if (!code) { const mm2 = rawFlat.match(/G[\s\-]?(\d{4,8})/); if (mm2) code = mm2[1]; }
+          log('S2_MAIL_ITEM', m.id, m.from.slice(0,60), m.subject.slice(0,70), 'code='+(code||''), 'link='+link.slice(0,100), 'RAW='+rawFlat.slice(0,500));
+          if (code || link) return {code, link};
         }
         if (i%8===0) log('S2_MAIL_WAIT', i*3, 'n='+list.length);
       }
@@ -301,9 +305,17 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
       if (!codeDone && /Enter (the )?code|Verify your email|We sent|verification code|Check your email|Confirm your email/i.test(t + ' ' + u)) {
         const nvis = await p.locator('input:visible').count();
         log('STEP7_CODE_PAGE_S2', step, u.slice(0,110), 'inputs='+nvis, t.slice(0,220));
-        const code = await waitCode(mb, 240);
-        log('STEP7_GOT_CODE_S2', code);
+        const got = await waitCode(mb, 240);
+        log('STEP7_GOT_CODE_S2', JSON.stringify(got));
         codeDone = true;
+        if (got && got.link && !got.code) {
+          log('S2_OPEN_LINK', got.link.slice(0,180));
+          await p.goto(got.link, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('S2_LINK_ERR', e.message));
+          await sleep(4000);
+          log('STEP8_AFTER_CODE_S2', step, p.url().slice(0,120), (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,300));
+          continue;
+        }
+        const code = got ? got.code : '';
         if (code) {
           const ins = p.locator('input:visible'); const n = await ins.count();
           if (n >= 1) {

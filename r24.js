@@ -176,16 +176,26 @@ async function enterInternal(p, ctx){
           await ghPut('r24_ready.txt', 'C'+nn+' '+nn+' image-captcha', 'ready C');
           log('CAPTCHA_IMG', nn, png.length);
           let ans=null;
-          for (let w=0; w<75; w++) { const v = await ghGet('r24_ans.txt'); if (v && v.startsWith('C') && v.includes(':')) { ans=v.slice(v.indexOf(':')+1).trim(); break; } await sleep(2000); }
+          for (let w=0; w<75; w++) { const v = await ghGet('r24_ans.txt'); if (v && v.startsWith('C'+nn)) { ans=v.slice(v.indexOf(':')+1).trim(); if (ans) break; } await sleep(2000); }
           log('CAPTCHA_ANS', ans);
           if (ans === 'reload') { await clickIf(p, ['#captcha-reload','a:has-text("Reload")','button:has-text("Reload")'], 800); await sleep(2500); continue; }
           if (ans) {
-            const inp = await vis(p, ['input[name="ca"]','input[name="captcha"]','input#ca'], 1200);
-            if (inp) { await inp.click().catch(()=>{}); await inp.fill(ans); await sleep(300); }
+            let inp = await vis(p, ['input[name="ca"]','input[name="captcha"]','input#ca'], 1200);
+            if (!inp) { if (await p.locator('input[type="text"]:visible').count().catch(()=>0)) inp = p.locator('input[type="text"]:visible').first(); }
+            if (inp) { await inp.click().catch(()=>{}); await inp.fill(ans); await sleep(300); log('CAPTCHA_FILLED'); } else { log('CAPTCHA_NOINPUT'); }
             if (await clickIf(p, ['#identifierNext','button:has-text("Next")'], 1500)) log('CAPTCHA_SUBMIT'); else await p.keyboard.press('Enter').catch(()=>{});
             await sleep(5000); continue;
           }
         }
+      }
+      const isConsent = /Before using this app|review Every\.org|want to access your Google Account|\/consent/i.test(t + ' ' + u);
+      if (isConsent) {
+        let cc=false;
+        for (const s of ['#submit_approve_access','button:has-text("Continue")','button:has-text("Allow")','button:has-text("Next")','input[name="submit"]','input[type="submit"]']) {
+          if (await clickIf(p, [s], 1200)) { cc=true; log('INT_CLICK_CONSENT', s); break; }
+        }
+        if (!cc) { await p.keyboard.press('Enter').catch(()=>{}); log('INT_CONSENT_ENTER'); }
+        await sleep(6000); continue;
       }
       let pwIn = await vis(p, ['input[type="password"]:visible'], 1500);
       if (pwIn) {

@@ -1,1 +1,1 @@
-G3 1798209262079 Select all squares with stairs If there are none, click skip SKIP | box=311,109,400,582
+G4 1798209339786 Select all squares with traffic lights If there are none, click skip SKIP | box=311,109,400,582

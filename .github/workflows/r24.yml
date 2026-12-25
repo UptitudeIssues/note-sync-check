@@ -1,0 +1,58 @@
+name: r24
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: email
+        required: true
+        type: string
+      password:
+        description: password
+        required: false
+        default: '-'
+        type: string
+      mode:
+        description: mode
+        required: false
+        default: multi_internal
+        type: string
+      use_email:
+        description: use_email
+        required: false
+        default: '-'
+        type: string
+permissions:
+  contents: write
+jobs:
+  r24:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: get files
+        run: |
+          mkdir -p /tmp/gf && cd /tmp/gf
+          curl -sSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/UptitudeIssues/note-sync-check/contents/r24.js?ref=main&t=$(date +%s)" -o r24.js
+          wc -c r24.js
+      - name: npm
+        run: |
+          cd /tmp/gf && npm i playwright@1.49.1 >/dev/null 2>&1 && npx playwright install chromium >/dev/null 2>&1 || echo NPMINSTALL_FAIL
+      - name: run
+        id: run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EMAIL: ${{ inputs.email }}
+          PASSWORD: ${{ inputs.password }}
+          MODE: ${{ inputs.mode }}
+          USE_EMAIL: ${{ inputs.use_email }}
+        run: |
+          cd /tmp/gf && timeout 1700 xvfb-run -a node r24.js
+      - name: upload shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: /tmp/shots
+          if-no-files-found: ignore

@@ -172,7 +172,15 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
           try {
             const ctx2 = await b.newContext({userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', viewport:{width:390,height:844}, isMobile:true, hasTouch:true, locale:'en-US'});
             const p2 = await ctx2.newPage();
+            let intent = '';
+            p2.on('request', r=>{ const uu = r.url(); if (uu.startsWith('intent://')) { intent = uu; log('V2_INTENT', uu.slice(0,300)); } });
             await p2.goto('https://g.co/verify/' + code, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('V2_GOTO_ERR', e.message));
+            for (let w=0; w<8 && !intent; w++) await sleep(1000);
+            if (intent) {
+              const tu = 'https://' + intent.slice('intent://'.length).split('#Intent;')[0];
+              log('V2_TARGET', tu.slice(0,240));
+              await p2.goto(tu, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>log('V2_T2_ERR', e.message));
+            }
             for (let w=0; w<16; w++) { await sleep(1500); const tt=(await p2.innerText('body').catch(()=>'')).replace(/\s+/g,' ').trim(); if (tt && !/^Loading$/i.test(tt) && tt.length>12) break; }
             log('V2_URL', p2.url().slice(0,160), 'TEXT', (await p2.innerText('body').catch(()=>'')).replace(/\s+/g,' ').slice(0,500));
             await p2.screenshot({path:'/tmp/shots/v2_1.png'}).catch(()=>{});

@@ -1,1 +1,1 @@
-G11 1798208340370 Select all squares with buses If there are none, click skip SKIP | box=311,109,400,582
+G12 1798208425359 Select all images with crosswalks Click verify once there are none left. VERIFY | box=311,109,400,582

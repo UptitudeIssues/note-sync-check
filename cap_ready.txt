@@ -1,1 +1,1 @@
-G2 1798206479655 Select all squares with crosswalks If there are none, click skip SKIP | box=311,109,400,582
+G3 1798206526939 Select all squares with bicycles If there are none, click skip Please try again. SKIP | box=311,94,400,612

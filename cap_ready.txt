@@ -1,1 +1,1 @@
-G4 1798202509553 clipped=1 Select all images with crosswalks Click verify once there are none left. VERIFY | anchor=I'm not a robot reCAPTCHA
+G1 1798202652446 Select all images with a bus Click verify once there are none left. VERIFY | box=311,109,400,582

@@ -1,1 +1,1 @@
-G16 1798210182785 Select all images with crosswalks Click verify once there are none left. VERIFY | box=311,109,400,582
+G17 1798210307985 Select all images with cars Click verify once there are none left VERIFY | box=311,109,400,582

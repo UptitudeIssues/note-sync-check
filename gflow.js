@@ -229,12 +229,12 @@ const fs2=require('fs'); try{fs2.mkdirSync('/tmp/shots',{recursive:true});}catch
       try {
         const u2 = authz.replace(/state=[^&]*/, 'state=' + encodeURIComponent('p'+Math.random().toString(36).slice(2,10)));
         await p.goto(u2, {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>{});
-        await sleep(2200);
+        await sleep(1500);
         let e2 = await vis(p, ['input#identifierId','input[name=identifier]','input[type=email]'], 6000);
         if (!e2) { log('PROBE_NOINPUT', em, p.url().slice(0,70)); continue; }
         await e2.click(); await e2.fill(em); await sleep(250);
         let nx2 = await vis(p, ['#identifierNext','button:has-text("Next")'], 2000); if (nx2) await nx2.click(); else await p.keyboard.press('Enter');
-        await sleep(4500);
+        await sleep(3300);
         const t = (await p.innerText('body').catch(()=>'')).replace(/\s+/g,' ');
         if (/Couldn.t find (this|your) account/i.test(t)) log('PROBE_NOACC', em);
         else if (/Verify it|Enter your password|Welcome|2-Step|recaptcha|challenge\/pwd|challenge\/recaptcha/i.test(t + ' ' + p.url())) log('PROBE_EXISTS', em, p.url().replace(/\?.*/,''));

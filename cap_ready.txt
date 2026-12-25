@@ -1,1 +1,1 @@
-G7 1798206737977 Select all squares with crosswalks If there are none, click skip SKIP | box=311,109,400,582
+G8 1798206798573 Select all squares with motorcycles If there are none, click skip SKIP | box=311,109,400,582
